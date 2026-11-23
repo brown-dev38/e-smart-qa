@@ -57,7 +57,13 @@ export default function LoginForm() {
       setPassword("");
       setShowPassword(false);
       toast.success("เข้าสู่ระบบสำเร็จ", { id: "auth" });
-      router.push(result.url ?? callbackUrl);
+      // Stay on the origin serving this page; next-auth builds result.url from
+      // NEXTAUTH_URL, which may be a different scheme/host than the current one.
+      const destination =
+        callbackUrl.startsWith("/") && !callbackUrl.startsWith("//")
+          ? callbackUrl
+          : "/";
+      router.push(destination);
       router.refresh();
     } catch {
       showError("เชื่อมต่อระบบไม่สำเร็จ กรุณาลองใหม่อีกครั้ง");

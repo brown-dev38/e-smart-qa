@@ -6,6 +6,7 @@ const uploadRequestLimit = "25mb";
 
 const nextConfig: NextConfig = {
   /* config options here */
+  allowedDevOrigins: ["10.51.216.178"],
   experimental: {
     agentFeedback: true,
     proxyClientMaxBodySize: uploadRequestLimit,
