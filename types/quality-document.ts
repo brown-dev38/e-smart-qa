@@ -1,6 +1,6 @@
 export type DocumentSaveResult =
   | { ok: true; documentCode: string; documentId: string; status?: QualityDocumentStatus; effectiveDate?: string }
-  | { ok: false; error: string };
+  | { ok: false; error: string; field?: "title" };
 
 export type QualityDocumentStatus = "DRAFT" | "PUBLISHED" | "ARCHIVED";
 export type RevisionStatus = "DRAFT" | "PENDING" | "APPROVED" | "SUPERSEDED" | "WITHDRAWN";
@@ -109,6 +109,8 @@ export type QualityDocumentScope = {
 export type QualityDocumentListItem = {
   id: string;
   document_code: string;
+  /** Codes of other versions (e.g. the code used before a rename), so old codes stay searchable. */
+  other_codes: string[];
   title: string;
   status: QualityDocumentStatus;
   current_version: string | null;
@@ -120,15 +122,15 @@ export type QualityDocumentListItem = {
   open_revision_returned: boolean;
   created_at: string;
   effective_date: string | null;
-  department_code: string;
-  department_name: string;
+  department_code: string | null;
+  department_name: string | null;
   sub_department_code: string | null;
   sub_department_name: string | null;
-  program_code: string;
-  program_name: string;
-  framework_code: string;
-  level_code: string;
-  level_name: string;
+  program_code: string | null;
+  program_name: string | null;
+  framework_code: string | null;
+  level_code: string | null;
+  level_name: string | null;
   criterion_code: string | null;
   criterion_title: string | null;
   file_path: string | null;

@@ -1,3 +1,4 @@
+import type { Prisma } from "@prisma/client";
 import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { prisma } from "./prisma";
@@ -7,6 +8,8 @@ import { activateQualityPublication } from "./quality-document-publication";
 import { qualityFilePath, removeQualityFile, snapshotQualityFile, storeQualityFile } from "./quality-document-files";
 import { correctionRecord, type CorrectionRecord } from "./quality-document-correction-history";
 import { writeAudit } from "./audit-log";
+import { normalizeQualityTitle, qualityTitleError } from "./quality-document-code";
+import { assertQualityNameAvailable, lockQualityNames, QualityTitleError, unlockQualityNames } from "./quality-document-number";
 
 export async function correctQualityRevision(form: FormData, userId: string) {
   let attachment: Awaited<ReturnType<typeof storeQualityFile>> = null;
@@ -16,10 +19,11 @@ export async function correctQualityRevision(form: FormData, userId: string) {
     const id = workflowId(String(form.get("revisionId") ?? ""));
     const lock = String(form.get("lockVersion") ?? "");
     const lockVersion = Number(lock);
-    const title = String(form.get("title") ?? "").trim();
+    const title = normalizeQualityTitle(form.get("title"));
     const reason = String(form.get("reason") ?? "").trim();
     if (!/^\d+$/.test(lock) || !Number.isSafeInteger(lockVersion)) throw new ActionError("ข้อมูลฉบับเอกสารไม่ถูกต้อง");
-    if (!title || title.length > 500) throw new ActionError("กรุณาระบุชื่อเอกสารไม่เกิน 500 ตัวอักษร");
+    const titleError = qualityTitleError(title);
+    if (titleError) throw new QualityTitleError(titleError);
     if (!reason || reason.length > 2000) throw new ActionError("กรุณาระบุเหตุผลการแก้ไขไม่เกิน 2,000 ตัวอักษร");
     const target = await prisma.docs_qa_document_revisions.findUnique({ where: { id }, include: { document: true } });
     if (!target || (!actor.admin && target.document.created_by !== actor.id)) throw new ActionError("ไม่มีสิทธิ์แก้ไขเอกสารนี้");
@@ -28,9 +32,14 @@ export async function correctQualityRevision(form: FormData, userId: string) {
     attachment = await storeQualityFile(entry);
     const file = attachment;
     return await prisma.$transaction(async tx => {
-      await tx.$queryRaw`SELECT id FROM docs_qa_documents WHERE id = ${target.document_id} FOR UPDATE`;
+      await lockQualityNames(tx);
+      try { return await correct(tx); }
+      finally { await unlockQualityNames(tx); }
+    }, { isolationLevel: "ReadCommitted", timeout: 15000 });
+    async function correct(tx: Prisma.TransactionClient) {
+      await tx.$queryRaw`SELECT id FROM docs_qa_documents WHERE id = ${target!.document_id} FOR UPDATE`;
       const current = await currentActor(userId, tx);
-      const row = await tx.docs_qa_documents.findUniqueOrThrow({ where: { id: target.document_id } });
+      const row = await tx.docs_qa_documents.findUniqueOrThrow({ where: { id: target!.document_id } });
       if (!current.admin && row.created_by !== current.id) throw new ActionError("ไม่มีสิทธิ์แก้ไขเอกสารนี้");
       if (row.deleted_at || row.status === "ARCHIVED") throw new ActionError("เอกสารนี้ถูกลบหรือยกเลิกใช้แล้ว");
       const document = await activateQualityPublication(tx, row);
@@ -38,6 +47,8 @@ export async function correctQualityRevision(form: FormData, userId: string) {
       if (revision.lock_version !== lockVersion) throw new ActionError("ข้อมูลมีการเปลี่ยนแปลงแล้ว กรุณาโหลดรายละเอียดใหม่");
       if (revision.status !== "DRAFT" && revision.status !== "APPROVED") throw new ActionError("แก้ไขได้เฉพาะฉบับร่างหรือฉบับอนุมัติที่ยังไม่ยกเลิกใช้ ระหว่างรอตรวจต้องส่งกลับแก้ไขก่อน");
       if (title === revision.title && !file) throw new ActionError("ยังไม่มีการเปลี่ยนชื่อหรือไฟล์เอกสาร");
+      // The document code stays as approved; only the title must remain unique.
+      if (title !== revision.title) await assertQualityNameAvailable(tx, title, null, document.id);
       // Keep a private independent copy: later draft saves may remove their old file.
       snapshot = revision.file_path ? await snapshotQualityFile(revision.file_path) : null;
       const nextPath = file?.file_path ?? revision.file_path;
@@ -68,7 +79,7 @@ export async function correctQualityRevision(form: FormData, userId: string) {
         summary: `แก้ไขข้อมูลฉบับเดิม ${revision.version_label}: ${title}`, details: { ...record },
       });
       return { ok: true as const };
-    }, { isolationLevel: "ReadCommitted", timeout: 15000 });
+    }
   } catch (error) {
     if (attachment) await removeQualityFile(attachment.file_path);
     const retained = snapshot as Awaited<ReturnType<typeof snapshotQualityFile>> | null;

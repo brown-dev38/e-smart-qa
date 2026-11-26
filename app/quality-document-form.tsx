@@ -1,33 +1,43 @@
 "use client";
 
 import { startTransition, useCallback, useEffect, useRef, useState, useTransition } from "react";
-import { Alert, Button, Card, Descriptions, Form, Input, Modal, Popover, Segmented, Select, Upload, type UploadFile } from "antd";
+import { Alert, Button, Card, DatePicker, Descriptions, Form, Input, Modal, Popover, Segmented, Select, Upload, type UploadFile } from "antd";
+import thTH from "antd/locale/th_TH";
+import dayjs from "dayjs";
+import buddhistEra from "dayjs/plugin/buddhistEra";
+import "dayjs/locale/th";
 import { Copy, Eye, FileText, Info, Paperclip, RotateCcw, Save, Trash2, UploadCloud } from "lucide-react";
 import toast from "react-hot-toast";
-import { buildDocumentPrefix, EMPTY_DOCUMENT, isValidCriterion, readDocumentDraft, supportsDocumentCriterion, type DocumentCatalog, type DocumentFormValues } from "@/lib/quality-document-catalog";
+import { EMPTY_DOCUMENT, findCriterionChoice, previewDocumentCode, readDocumentDraft, type DocumentCatalog, type DocumentFormValues } from "@/lib/quality-document-catalog";
+import { buddhistDate, buddhistYear, normalizeQualityTitle, QUALITY_TITLE_MAX, qualityTitleError } from "@/lib/quality-document-code";
 import { documentDraftKey } from "@/lib/quality-document-draft";
-import { listQualityRevisionTargetsAction, previewQualityDocumentNumberAction, saveQualityDocumentAction } from "./documents/actions";
+import { listQualityRevisionTargetsAction, saveQualityDocumentAction } from "./documents/actions";
 import QualityDocumentVersions from "./quality-document-versions";
 import { effectiveDateError, qualityToday } from "@/lib/quality-effective-date";
 import type { QualityRevisionTarget } from "@/types/quality-document-schedule";
 import "./quality-document-form.css";
 
-function TeachingScopeSelect({ catalog, value, courseId, onChange, id, disabled }: {
-  catalog: DocumentCatalog; value?: string; courseId?: string; id?: string; disabled?: boolean;
-  onChange?: (program: string, courseId?: string) => void;
-}) {
-  return <Select id={id} disabled={disabled} showSearch optionFilterProp="label" placeholder="เลือกหลักสูตร หรือค้นหารหัสวิชา เช่น 321323"
-    value={courseId ? `course:${courseId}` : value ? `program:${value}` : undefined}
-    options={[
-      { label: "หลักสูตร", options: catalog.programs.map(item => ({ value: `program:${item.value}`, label: item.label })) },
-      { label: "รายวิชา", options: catalog.courses.map(item => ({ value: `course:${item.value}`, label: `${item.label} (${item.program})` })) },
-    ]}
-    onChange={selection => {
-      if (selection.startsWith("course:")) {
-        const course = catalog.courses.find(item => item.value === selection.slice(7));
-        if (course) onChange?.(course.program, course.value);
-      } else onChange?.(selection.slice(8), undefined);
-    }} notFoundContent="ไม่พบหลักสูตรหรือรายวิชาที่เปิดใช้งาน เพิ่มรายวิชาได้ในตั้งค่าข้อมูลพื้นฐาน → รายวิชา" />;
+const THAI_MONTHS = ["มกราคม", "กุมภาพันธ์", "มีนาคม", "เมษายน", "พฤษภาคม", "มิถุนายน", "กรกฎาคม", "สิงหาคม", "กันยายน", "ตุลาคม", "พฤศจิกายน", "ธันวาคม"];
+
+function thaiDate(isoDate: string) {
+  const [year, month, day] = isoDate.split("-").map(Number);
+  return `${day} ${THAI_MONTHS[month - 1]} พ.ศ. ${buddhistYear(year)}`;
+}
+
+dayjs.extend(buddhistEra);
+
+// Thai calendar with พ.ศ. years in the field, the year panel and the panel header.
+const BUDDHIST_PICKER_LOCALE = {
+  ...thTH.DatePicker!,
+  lang: { ...thTH.DatePicker!.lang, locale: "th", yearFormat: "BBBB", cellYearFormat: "BBBB", fieldDateFormat: "D MMMM BBBB" },
+} as NonNullable<typeof thTH.DatePicker>;
+
+/** Approval date picked from a calendar in พ.ศ.; the value stays an ISO (ค.ศ.) date. */
+function BuddhistDateInput({ value, onChange, id, disabled }: { value?: string; onChange?: (value: string) => void; id?: string; disabled?: boolean }) {
+  return <DatePicker id={id} disabled={disabled} className="w-full" locale={BUDDHIST_PICKER_LOCALE}
+    format="D MMMM BBBB" inputReadOnly allowClear={false} placeholder="เลือกวันที่อนุมัติ"
+    value={value ? dayjs(value, "YYYY-MM-DD") : null}
+    onChange={date => { if (date) onChange?.(date.format("YYYY-MM-DD")); }} />;
 }
 
 export default function QualityDocumentForm({ userId, catalog, initialDocumentId }: { userId: string; catalog: DocumentCatalog; initialDocumentId?: string }) {
@@ -38,10 +48,7 @@ export default function QualityDocumentForm({ userId, catalog, initialDocumentId
   const [restored, setRestored] = useState(false);
   const [needsAttachment, setNeedsAttachment] = useState(false);
   const [saving, startSaving] = useTransition();
-  const [savedCode, setSavedCode] = useState<string | null>(null);
-  const [savedId, setSavedId] = useState<string | null>(null);
-  const [savedStatus, setSavedStatus] = useState("DRAFT");
-  const [savedDate, setSavedDate] = useState("");
+  const [saved, setSaved] = useState<{ code: string; id: string; status: string; date: string } | null>(null);
   const [targets, setTargets] = useState<QualityRevisionTarget[]>([]);
   const [targetsError, setTargetsError] = useState<string | null>(null);
   const [loadingTargets, startLoadingTargets] = useTransition();
@@ -49,36 +56,12 @@ export default function QualityDocumentForm({ userId, catalog, initialDocumentId
   const initializedRevision = useRef(false);
   const draftKey = documentDraftKey(userId);
   const department = catalog.departments.find(item => item.value === values.department);
-  const jobOptions = values.department ? catalog.subDepartments[values.department] ?? [] : [];
-  const curriculum = catalog.programs.find(item => item.value === values.curriculum);
-  const framework = curriculum?.framework;
-  const canSelectCriterion = supportsDocumentCriterion(values.level);
-  const prefix = buildDocumentPrefix(values, catalog);
+  const jobOptions = department?.hasSubDepartment ? catalog.subDepartments[department.value] ?? [] : [];
   const revisionMode = values.documentMode === "revision";
   const target = targets.find(document => document.id === values.documentId);
-  const [numberAttempt, setNumberAttempt] = useState(0);
-  const [numberPreview, setNumberPreview] = useState<{ key: string; code?: string; error?: string } | null>(null);
-  const numberKey = `${prefix ?? ""}:${values.courseId ?? ""}:${numberAttempt}`;
-  const code = revisionMode ? target?.code ?? null : numberPreview?.key === numberKey ? numberPreview.code ?? null : null;
-  const numberError = !revisionMode && numberPreview?.key === numberKey ? numberPreview.error : null;
-  const selectedCourse = (catalog.courses ?? []).find(item => item.value === values.courseId);
-  const isManagement = department ? !department.hasSubDepartment : false;
-
-  useEffect(() => {
-    if (revisionMode || !prefix) return;
-    let cancelled = false;
-    const timer = setTimeout(() => {
-      const payload = new FormData();
-      for (const [key, value] of Object.entries({ department: values.department, job: values.job, program: values.curriculum, level: values.level, criterion: values.criterion, courseId: values.courseId })) payload.set(key, value ?? "");
-      startTransition(async () => {
-        try {
-          const result = await previewQualityDocumentNumberAction(payload);
-          if (!cancelled) setNumberPreview(result.ok ? { key: numberKey, code: result.documentCode } : { key: numberKey, error: result.error });
-        } catch { if (!cancelled) setNumberPreview({ key: numberKey, error: "โหลดลำดับเอกสารไม่สำเร็จ กรุณาลองใหม่" }); }
-      });
-    }, 250);
-    return () => { cancelled = true; clearTimeout(timer); };
-  }, [revisionMode, prefix, numberKey, values.department, values.job, values.curriculum, values.level, values.criterion, values.courseId]);
+  const code = previewDocumentCode(values, catalog);
+  const pendingApproval = !!values.effectiveDate && values.effectiveDate > qualityToday();
+  const showClassification = !revisionMode || !!target;
 
   useEffect(() => {
     if (initialDocumentId) return;
@@ -92,6 +75,15 @@ export default function QualityDocumentForm({ userId, catalog, initialDocumentId
     } catch { /* The form also works without browser storage. */ }
   }, [draftKey, form, catalog, initialDocumentId]);
 
+  const applyTarget = useCallback((document: QualityRevisionTarget) => {
+    // Classification starts from the current registry and may be changed for the new code.
+    form.setFieldsValue({
+      documentId: document.id, title: document.title, description: document.description,
+      department: document.department, job: document.job, level: document.level,
+      criterion: findCriterionChoice(catalog, document.criterion)?.value, effectiveDate: qualityToday(),
+    });
+  }, [catalog, form]);
+
   const loadTargets = useCallback(() => startLoadingTargets(async () => {
     try {
       const result = await listQualityRevisionTargetsAction();
@@ -99,18 +91,17 @@ export default function QualityDocumentForm({ userId, catalog, initialDocumentId
         setTargets(result.documents); setTargetsError(null);
         if (initialDocumentId && !initializedRevision.current) {
           const selected = result.documents.find(document => document.id === initialDocumentId);
-          if (selected) {
-            form.setFieldsValue({ ...selected, documentMode: "revision", documentId: selected.id, effectiveDate: qualityToday() });
-            initializedRevision.current = true;
-          } else {
-            form.setFieldsValue({ documentMode: "revision", documentId: initialDocumentId });
-            setTargetsError("เอกสารนี้ไม่พร้อมเพิ่มฉบับใหม่ อาจมีฉบับร่างหรือฉบับรอมีผลใช้อยู่แล้ว กรุณารีเฟรชรายการเอกสาร");
+          form.setFieldsValue({ documentMode: "revision" });
+          if (selected) { applyTarget(selected); initializedRevision.current = true; }
+          else {
+            form.setFieldsValue({ documentId: initialDocumentId });
+            setTargetsError("เอกสารนี้ไม่พร้อมเพิ่มฉบับใหม่ อาจมีฉบับร่างหรือฉบับรออนุมัติอยู่แล้ว กรุณารีเฟรชรายการเอกสาร");
           }
         }
       }
       else setTargetsError(result.error);
     } catch { setTargetsError("โหลดรายการเอกสารเดิมไม่สำเร็จ"); }
-  }), [form, initialDocumentId]);
+  }), [form, initialDocumentId, applyTarget]);
   useEffect(loadTargets, [loadTargets]);
 
   function saveDraft() {
@@ -131,119 +122,108 @@ export default function QualityDocumentForm({ userId, catalog, initialDocumentId
   }
   function saveDocument() {
     const current = form.getFieldsValue(true) as DocumentFormValues;
-    const payload = new FormData();
-    if (current.documentMode !== "revision") {
-      if (!code) { toast.error("กรุณารอรหัสเอกสารก่อนบันทึก"); return; }
-      payload.set("expectedDocumentCode", code);
-      payload.set("courseId", current.job === "TCH" ? current.courseId ?? "" : "");
-    }
-    for (const [key, value] of Object.entries({ department: current.department, job: current.job, program: current.curriculum, level: current.level, criterion: supportsDocumentCriterion(current.level) ? current.criterion : undefined, title: current.title, description: current.description, effectiveDate: current.effectiveDate })) payload.set(key, value ?? "");
-    if (current.documentMode === "revision") payload.set("documentId", current.documentId ?? "");
+    const expectedCode = previewDocumentCode(current, catalog);
+    if (!expectedCode) { toast.error("กรุณาระบุชื่อเอกสารและวันที่อนุมัติให้ถูกต้อง"); return; }
     const file = files[0]?.originFileObj as File | undefined;
     if (!file) { toast.error("กรุณาแนบไฟล์เอกสาร"); return; }
+    const payload = new FormData();
+    for (const [key, value] of Object.entries({
+      department: current.department, job: department?.hasSubDepartment ? current.job : undefined, criterion: current.criterion, level: current.level,
+      title: normalizeQualityTitle(current.title), description: current.description, effectiveDate: current.effectiveDate, expectedDocumentCode: expectedCode,
+    })) payload.set(key, value ?? "");
+    if (current.documentMode === "revision") payload.set("documentId", current.documentId ?? "");
     payload.set("file", file);
     startSaving(async () => {
       try {
         const result = await saveQualityDocumentAction(payload);
-        if (!result.ok) { toast.error(result.error); setReviewOpen(false); setNumberAttempt(value => value + 1); return; }
-        setSavedCode(result.documentCode);
-        setSavedId(result.documentId);
-        setSavedStatus(result.status ?? "DRAFT"); setSavedDate(result.effectiveDate ?? "");
+        if (!result.ok) {
+          toast.error(result.error); setReviewOpen(false);
+          if (result.field === "title") form.setFields([{ name: "title", errors: [result.error] }]);
+          return;
+        }
+        setSaved({ code: result.documentCode, id: result.documentId, status: result.status ?? "DRAFT", date: result.effectiveDate ?? "" });
         toast.success("บันทึกเอกสารแล้ว"); setReviewOpen(false); resetForm();
         loadTargets();
       } catch { toast.error("เชื่อมต่อไม่สำเร็จ กรุณาลองบันทึกอีกครั้ง"); }
     });
   }
   async function preview() {
-    try { await form.validateFields(); if (!code) { toast.error("กรุณารอรหัสเอกสารก่อนตรวจสอบ"); return; } if (!files.length) { toast.error("กรุณาแนบไฟล์เอกสาร"); return; } setReviewOpen(true); }
+    try { await form.validateFields(); if (!files.length) { toast.error("กรุณาแนบไฟล์เอกสาร"); return; } setReviewOpen(true); }
     catch { toast.error("กรุณากรอกข้อมูลที่จำเป็นให้ครบถ้วน"); }
   }
   const summary = [
-    { key: "department", label: "หน่วยงาน", children: department?.label || "—" },
-    ...(!isManagement ? [{ key: "job", label: "ชื่องาน", children: jobOptions.find(item => item.value === values.job)?.label || "ไม่ระบุชื่องาน" }] : []),
-    { key: "program", label: "หลักสูตร", children: curriculum?.label || "—" },
-    ...(selectedCourse ? [{ key: "course", label: "รายวิชา", children: selectedCourse.label }] : []),
-    { key: "level", label: "ระดับเอกสาร", children: catalog.levels.find(item => item.value === values.level)?.label || "—" },
-    ...(canSelectCriterion ? [{ key: "criterion", label: "เกณฑ์", children: values.criterion || "ไม่ผูกเกณฑ์" }] : []),
-    { key: "effectiveDate", label: "วันที่มีผลใช้บังคับ", children: values.effectiveDate || "—" },
+    { key: "department", label: "หน่วยงาน", children: department?.label || "ไม่ระบุ" },
+    { key: "job", label: "ชื่องาน", children: jobOptions.find(item => item.value === values.job)?.label || "ไม่ระบุ" },
+    { key: "criterion", label: "เกณฑ์", children: findCriterionChoice(catalog, values.criterion)?.label || "ไม่ระบุ" },
+    { key: "level", label: "ระดับเอกสารคุณภาพ", children: catalog.levels.find(item => item.value === values.level)?.label || "ไม่ระบุ" },
+    { key: "date", label: "วันที่อนุมัติ", children: values.effectiveDate ? `${thaiDate(values.effectiveDate)}${pendingApproval ? " · รออนุมัติ" : ""}` : "—" },
   ];
 
   return <Form<DocumentFormValues> form={form} name="quality-document" layout="vertical" initialValues={{ ...EMPTY_DOCUMENT, effectiveDate: qualityToday() }} disabled={saving}
     scrollToFirstError={{ focus: true }} onFinish={saveDocument}
     onFinishFailed={() => toast.error("กรุณากรอกข้อมูลที่จำเป็นให้ครบถ้วน", { id: "document-validation" })}
     className="qa-document-form">
-    {savedCode && <Alert className="mb-3" type="success" showIcon title={savedStatus === "PUBLISHED" ? "เอกสารมีผลใช้บังคับแล้ว" : "บันทึกเป็นฉบับร่างรอวันที่กำหนดแล้ว"}
-      description={<span className="break-all text-xs"><span className="font-mono">{savedCode}</span>{savedDate && ` · มีผลใช้วันที่ ${savedDate}`}</span>}
-      action={<div className="flex flex-wrap gap-2"><Button size="small" onClick={() => copyCode(savedCode)} icon={<Copy size={14} aria-hidden="true" />}>คัดลอก</Button><Button size="small" type="primary" disabled={!savedId} onClick={() => setOpenedDocument(savedId)}>ดูรายละเอียดเอกสาร</Button></div>} />}
+    {saved && <Alert className="mb-3" type="success" showIcon
+      title={saved.status === "PUBLISHED" ? "อนุมัติและมีผลใช้บังคับแล้ว" : `บันทึกแล้ว · รออนุมัติถึงวันที่ ${saved.date ? thaiDate(saved.date) : "กำหนด"}`}
+      description={<span className="break-all font-mono text-xs">{saved.code}</span>}
+      action={<div className="flex flex-wrap gap-2"><Button size="small" onClick={() => copyCode(saved.code)} icon={<Copy size={14} aria-hidden="true" />}>คัดลอก</Button><Button size="small" type="primary" onClick={() => setOpenedDocument(saved.id)}>ดูรายละเอียดเอกสาร</Button></div>} />}
     <Card size="small">
       <div className="qa-form-columns">
         <section className="min-w-0" aria-labelledby="qa-category-title">
-          <h2 id="qa-category-title" className="qa-form-section-title">1. จัดหมวดหมู่เอกสาร</h2>
+          <h2 id="qa-category-title" className="qa-form-section-title">1. จัดหมวดหมู่เอกสาร <span className="font-normal text-muted">(ไม่บังคับ)</span></h2>
           <Form.Item name="documentMode" label="ประเภทการเพิ่มเอกสาร">
             <Segmented block options={[{ value: "new", label: "เอกสารใหม่" }, { value: "revision", label: "เวอร์ชันของเอกสารเดิม" }]}
               onChange={() => { form.setFieldValue("documentId", undefined); setFiles([]); }} />
           </Form.Item>
-          {revisionMode ? <>
+          {revisionMode && <>
             <Form.Item name="documentId" label="เอกสารเดิม" rules={[{ required: true, message: "กรุณาเลือกเอกสารเดิม" }, {
               validator: (_, value) => !value || targets.some(document => document.id === value) ? Promise.resolve() : Promise.reject(new Error("เอกสารที่เลือกไม่พร้อมเพิ่มเวอร์ชัน กรุณาเลือกรายการใหม่")),
             }]}>
-              <Select showSearch optionFilterProp="label" loading={loadingTargets} placeholder="เลือกรหัสหรือชื่อเอกสารเดิม"
+              <Select showSearch={{ optionFilterProp: "label" }} loading={loadingTargets} placeholder="เลือกรหัสหรือชื่อเอกสารเดิม"
                 options={targets.map(document => ({ value: document.id, label: `${document.code} — ${document.title}` }))}
-                notFoundContent="ไม่พบเอกสารที่พร้อมเพิ่มเวอร์ชัน หรือมีฉบับรอมีผลใช้อยู่แล้ว"
-                onChange={id => { const document = targets.find(item => item.id === id); if (document) form.setFieldsValue({ ...document, documentId: document.id }); setFiles([]); }} />
+                notFoundContent="ไม่พบเอกสารที่พร้อมเพิ่มเวอร์ชัน หรือมีฉบับรออนุมัติอยู่แล้ว"
+                onChange={id => { const document = targets.find(item => item.id === id); if (document) applyTarget(document); setFiles([]); }} />
             </Form.Item>
             {targetsError && <Alert className="mb-4" type="error" showIcon title={targetsError} action={<Button onClick={loadTargets}>ลองใหม่</Button>} />}
             {target && <Alert className="mb-4" type="info" showIcon title={`ฉบับเดิม ${target.currentVersion} ยังมีผลใช้บังคับ`}
-              description="ระบบเก็บเวอร์ชันใหม่แยกไว้ และเปลี่ยนฉบับใช้งานเมื่อถึงวันที่กำหนด" />}
-          </> : <>
-          <div className="grid gap-x-4 sm:grid-cols-2">
-            <Form.Item name="department" label="หน่วยงาน" rules={[{ required: true, message: "กรุณาเลือกหน่วยงาน" }]}>
-              <Select placeholder="เลือกหน่วยงาน" options={catalog.departments.map(item => ({ value: item.value, label: item.label }))}
-                onChange={() => form.setFieldsValue({ job: undefined, courseId: undefined })} />
-            </Form.Item>
-            {!isManagement ? <Form.Item name="job" label="ชื่องาน (ไม่บังคับ)">
-              <Select allowClear={{ label: "ล้างชื่องาน" }} placeholder={values.department ? "ไม่ระบุชื่องาน" : "เลือกหน่วยงานก่อน"} disabled={saving || !department?.hasSubDepartment} options={jobOptions} onChange={() => form.setFieldValue("courseId", undefined)} />
-            </Form.Item> : <div className="qa-form-inline-note">หน่วยงานนี้ไม่มีงานย่อย</div>}
-            <Form.Item name="curriculum" label={values.job === "TCH" ? "หลักสูตรหรือรายวิชา" : "หลักสูตร"} rules={[{ required: true, message: values.job === "TCH" ? "กรุณาเลือกหลักสูตรหรือรายวิชา" : "กรุณาเลือกหลักสูตร" }]}>
-              {values.job === "TCH" ? <TeachingScopeSelect catalog={catalog} courseId={values.courseId}
-                onChange={(program, courseId) => form.setFieldsValue({ curriculum: program, courseId, criterion: undefined })} />
-                : <Select placeholder="เลือกหลักสูตร" options={catalog.programs.map(item => ({ value: item.value, label: item.label }))}
-                  onChange={() => form.setFieldsValue({ criterion: undefined, courseId: undefined })} />}
-            </Form.Item>
-            <Form.Item name="level" label="ระดับเอกสาร" rules={[{ required: true, message: "กรุณาเลือกระดับเอกสาร" }]}>
-              <Select placeholder="เลือกระดับเอกสาร" options={catalog.levels}
-                onChange={level => { if (!supportsDocumentCriterion(level)) form.setFieldValue("criterion", undefined); }} />
-            </Form.Item>
-          </div>
-          {canSelectCriterion ? <Form.Item name="criterion" label={<>เกณฑ์ประเมิน (ไม่บังคับ){framework && <span className="ml-2 text-xs text-muted">{framework}</span>}</>}
-            rules={[{ validator: (_, value: string | undefined) => !value || !framework || isValidCriterion(catalog, framework, value) ? Promise.resolve() : Promise.reject(new Error("กรุณาเลือกเกณฑ์ที่ตรงกับหลักสูตรจากรายการ")) }]}>
-            <Select disabled={saving || !framework} placeholder={framework ? `ไม่ผูกเกณฑ์ หรือค้นหาเกณฑ์ ${framework}` : "เลือกหลักสูตรก่อน"}
-              options={framework ? catalog.criteria[framework] ?? [] : []} showSearch={{ optionFilterProp: "label" }} optionLabelProp="label" allowClear
-              virtual={false} listHeight={256} classNames={{ popup: { root: "qa-criterion-dropdown" } }} notFoundContent="ไม่พบเกณฑ์ที่ค้นหา" />
-          </Form.Item> : <p className="mb-6 text-sm text-muted">ระเบียบปฏิบัติ (SP) ไม่ต้องเลือกเกณฑ์ประเมิน</p>}
+              description={<>รหัสเดิม <span className="break-all font-mono">{target.code}</span> ยังใช้จนถึงวันที่อนุมัติฉบับใหม่ ระบบเก็บรหัสเดิมไว้ในประวัติของเอกสารเดียวกัน</>} />}
           </>}
-          <div className="qa-form-code-row">
-            <div className="min-w-0 flex-1"><span className="text-xs text-muted">{revisionMode ? "รหัสเอกสารเดิม" : "รหัสเอกสาร · ลำดับอัตโนมัติ"}</span>
-              <output id="document-code-preview" className="mt-1 block break-all font-mono text-xs" aria-live="polite">{code || (prefix && !revisionMode ? numberError || "กำลังตรวจสอบลำดับเอกสาร…" : "เลือกหมวดหมู่เพื่อดูรหัสเอกสาร")}</output>
-              {!revisionMode && prefix && <Button type="link" size="small" disabled={saving} onClick={() => setNumberAttempt(value => value + 1)}>ตรวจลำดับล่าสุด</Button>}
-            </div>
-            <Popover trigger="click" title="รหัสเอกสาร" content={<div className="max-w-64 text-sm leading-6">แสดงลำดับถัดไปจากฐานข้อมูล เริ่ม 001 แยกตามหมวดหมู่และรายวิชา<br />หากลำดับเปลี่ยนก่อนบันทึก ระบบจะให้ตรวจรหัสใหม่ก่อน<br />รหัสเอกสารและเลขฉบับแยกกัน<br />ฉบับแรกคือ 000 และมีผลอัตโนมัติตามวันที่กำหนด</div>}>
-              <Button type="text" size="small" aria-label="วิธีออกรหัสเอกสาร" icon={<Info size={16} aria-hidden="true" />} />
-            </Popover>
-          </div>
+          {showClassification && <div className="grid gap-x-4 sm:grid-cols-2">
+            <Form.Item name="department" label="หน่วยงาน">
+              <Select allowClear placeholder="ไม่ระบุหน่วยงาน" options={catalog.departments.map(item => ({ value: item.value, label: item.label }))}
+                onChange={() => form.setFieldValue("job", undefined)} />
+            </Form.Item>
+            <Form.Item name="job" label="ชื่องาน">
+              <Select allowClear placeholder={!department ? "เลือกหน่วยงานก่อน" : jobOptions.length ? "ไม่ระบุชื่องาน" : "หน่วยงานนี้ไม่มีงานย่อย"}
+                disabled={saving || !jobOptions.length} options={jobOptions} />
+            </Form.Item>
+            <Form.Item name="criterion" label="เกณฑ์ (หลักหรือย่อย)" className="sm:col-span-2">
+              <Select allowClear placeholder="ไม่ระบุเกณฑ์ หรือค้นหา เช่น WFME1" showSearch={{ optionFilterProp: "label" }}
+                options={catalog.criterionChoices} virtual={false} listHeight={256} classNames={{ popup: { root: "qa-criterion-dropdown" } }}
+                optionRender={option => <span style={{ paddingInlineStart: Math.max(0, ((option.data as { depth?: number }).depth ?? 1) - 1) * 14 }}>{option.label}</span>}
+                notFoundContent="ไม่พบเกณฑ์ที่ค้นหา" />
+            </Form.Item>
+            <Form.Item name="level" label="ระดับเอกสารคุณภาพ" className="sm:col-span-2">
+              <Select allowClear placeholder="ไม่ระบุระดับเอกสาร" options={catalog.levels} />
+            </Form.Item>
+          </div>}
         </section>
         <section className="min-w-0" aria-labelledby="qa-content-title">
-          <h2 id="qa-content-title" className="qa-form-section-title">2. ชื่อและไฟล์เอกสาร</h2>
-          <Form.Item name="title" label="ชื่อเอกสารคุณภาพ" rules={[{ required: true, whitespace: true, message: "กรุณาระบุชื่อเอกสาร" }]}>
-            <Input placeholder="ระบุชื่อเอกสาร" maxLength={200} />
+          <h2 id="qa-content-title" className="qa-form-section-title">2. ชื่อ วันที่อนุมัติ และไฟล์เอกสาร</h2>
+          <Form.Item name="title" label="ชื่อเอกสาร" extra="ใช้เป็นส่วนหนึ่งของรหัสและชื่อไฟล์ ห้ามซ้ำกับเอกสารอื่น" rules={[{
+            validator: (_, value) => { const error = qualityTitleError(normalizeQualityTitle(value)); return error ? Promise.reject(new Error(error)) : Promise.resolve(); },
+          }]}>
+            <Input placeholder="เช่น ระเบียบปฏิบัติระบบเอกสารคุณภาพ" maxLength={QUALITY_TITLE_MAX} showCount />
+          </Form.Item>
+          <Form.Item name="effectiveDate" label="วันที่อนุมัติ (พ.ศ.)" rules={[{
+            validator: (_, value) => { const error = effectiveDateError(value); return error ? Promise.reject(new Error(error.replace("วันที่มีผลใช้บังคับ", "วันที่อนุมัติ"))) : Promise.resolve(); },
+          }]} extra={pendingApproval
+            ? "วันที่อนุมัติยังไม่ถึง เอกสารจะอยู่สถานะรออนุมัติ และมีผลใช้อัตโนมัติเมื่อถึงวันนั้น"
+            : "อนุมัติและมีผลใช้ทันทีเมื่อบันทึก"}>
+            <BuddhistDateInput disabled={saving} />
           </Form.Item>
           <Form.Item name="description" label="คำอธิบาย (ไม่บังคับ)">
             <Input.TextArea autoSize={{ minRows: 2, maxRows: 4 }} maxLength={2000} placeholder="ขอบเขตหรือรายละเอียดเพิ่มเติม" />
-          </Form.Item>
-          <Form.Item name="effectiveDate" label="วันที่มีผลใช้บังคับ" rules={[{ required: true, message: "กรุณาระบุวันที่มีผลใช้บังคับ" }, {
-            validator: (_, value) => { const error = effectiveDateError(value); return error ? Promise.reject(new Error(error)) : Promise.resolve(); },
-          }]}>
-            <Input type="date" min="1000-01-01" />
           </Form.Item>
           <label className="mb-2 block text-[13px]">ไฟล์เอกสาร <span className="text-red-500">*</span></label>
           {needsAttachment && !files.length && <Alert className="mb-2" type="warning" showIcon title="เลือกไฟล์แนบอีกครั้ง ไฟล์ไม่ถูกเก็บในเครื่อง" />}
@@ -261,6 +241,15 @@ export default function QualityDocumentForm({ userId, catalog, initialDocumentId
           </Upload.Dragger>
         </section>
       </div>
+      <div className="qa-form-code-row mt-4">
+        <div className="min-w-0 flex-1"><span className="text-xs text-muted">{revisionMode && target ? "รหัสเอกสารฉบับใหม่" : "รหัสเอกสาร"}</span>
+          <output id="document-code-preview" className="mt-1 block break-all font-mono text-xs" aria-live="polite">{code || "ระบุชื่อเอกสารและวันที่อนุมัติเพื่อดูรหัส"}</output>
+          {code && <span className="mt-1 block text-xs text-muted">{pendingApproval ? `รออนุมัติ · มีผลวันที่ ${thaiDate(values.effectiveDate!)}` : "มีผลใช้ทันทีเมื่อบันทึก"}</span>}
+        </div>
+        <Popover trigger="click" title="รหัสเอกสาร" content={<div className="max-w-72 text-sm leading-6">หน่วยงาน-ชื่องาน-เกณฑ์(ระดับ)_ชื่อเอกสาร_วันที่อนุมัติ พ.ศ.<br />ส่วนที่ไม่ได้เลือกจะถูกข้าม<br />ฉบับใหม่ได้รหัสใหม่ตามชื่อและวันที่อนุมัติ ส่วนรหัสเดิมยังอยู่ในประวัติของเอกสารเดียวกัน<br />แก้ชื่อหลังอนุมัติ รหัสยังคงเดิม</div>}>
+          <Button type="text" size="small" aria-label="วิธีออกรหัสเอกสาร" icon={<Info size={16} aria-hidden="true" />} />
+        </Popover>
+      </div>
     </Card>
     <div className="qa-document-actions">
       <div className="qa-form-secondary-actions">
@@ -275,10 +264,13 @@ export default function QualityDocumentForm({ userId, catalog, initialDocumentId
       footer={<div className="flex justify-end gap-2"><Button onClick={() => setReviewOpen(false)} disabled={saving}>กลับไปแก้ไข</Button><Button type="primary" loading={saving} onClick={saveDocument}>บันทึกเอกสาร</Button></div>}>
       <h2 className="mb-2 break-words font-semibold">{values.title}</h2>
       <p className="mb-4 break-all font-mono text-xs text-accent">{code}</p>
+      {revisionMode && target && <p className="mb-4 break-all text-xs text-muted">รหัสเดิม: <span className="font-mono">{target.code}</span></p>}
       <Descriptions column={1} size="small" items={summary} />
       {values.description && <p className="mt-3 whitespace-pre-wrap break-words text-sm text-muted">{values.description}</p>}
       {files[0] && <p className="mt-3 flex items-center gap-2 break-all text-sm"><Paperclip size={15} aria-hidden="true" />{files[0].name}</p>}
-      <p className="mt-4 text-xs text-muted">เอกสารจะมีผลใช้อัตโนมัติตามวันที่กำหนด โดยฉบับใหม่ยังเป็นร่างก่อนถึงวันนั้น และฉบับเดิมยังใช้งานได้</p>
+      <p className="mt-4 text-xs text-muted">{pendingApproval
+        ? `เอกสารจะอยู่สถานะรออนุมัติ และมีผลใช้อัตโนมัติวันที่ ${values.effectiveDate ? buddhistDate(values.effectiveDate) : ""}`
+        : "เอกสารจะอนุมัติและมีผลใช้ทันทีเมื่อบันทึก"}{revisionMode ? " ฉบับเดิมยังใช้งานได้จนถึงวันนั้น" : ""}</p>
     </Modal>
     {openedDocument && <QualityDocumentVersions documentId={openedDocument} onClose={() => setOpenedDocument(null)} onChanged={loadTargets} />}
   </Form>;

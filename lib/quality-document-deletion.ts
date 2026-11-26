@@ -13,7 +13,7 @@ const include = {
 type Row = Awaited<ReturnType<typeof rows>>[number];
 function rows(deleted: boolean, search: string) {
   return prisma.docs_qa_documents.findMany({
-    where: { deleted_at: deleted ? { not: null } : null, ...(search ? { OR: [{ document_code: { contains: search } }, { title: { contains: search } }, { revisions: { some: { title: { contains: search } } } }] } : {}) },
+    where: { deleted_at: deleted ? { not: null } : null, ...(search ? { OR: [{ document_code: { contains: search } }, { title: { contains: search } }, { revisions: { some: { title: { contains: search } } } }, { revisions: { some: { document_code: { contains: search } } } }] } : {}) },
     include, orderBy: [{ created_at: "desc" }, { id: "desc" }],
   });
 }
@@ -26,7 +26,7 @@ function token(row: Pick<Row, "id" | "updated_at" | "approved_revision_no" | "re
 function deletionItem(row: Row): DeletionItem {
   return {
     id: String(row.id), code: row.document_code, title: row.revisions.find(r => r.open_slot === 1)?.title || row.title,
-    status: row.status, version: row.current_version ?? "ฉบับร่าง", department: row.department.code,
+    status: row.status, version: row.current_version ?? "ฉบับร่าง", department: row.department?.code ?? "—",
     token: token(row), deletedAt: row.deleted_at?.toISOString() || null, deletedBy: row.deleted_by, reason: row.deletion_reason,
   };
 }

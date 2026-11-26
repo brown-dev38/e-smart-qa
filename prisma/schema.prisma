@@ -186,14 +186,14 @@ model docs_qa_criteria {
 
 model docs_qa_documents {
   id                   BigInt                  @id @default(autoincrement()) @db.UnsignedBigInt
-  document_code        String                  @unique @db.VarChar(100)
+  document_code        String                  @unique @db.VarChar(400)
   sequence_no          String?                 @default("000") @db.VarChar(10)
   title                String                  @db.VarChar(500)
   description          String?                 @db.Text
-  department_id        Int                     @db.UnsignedInt
+  department_id        Int?                    @db.UnsignedInt
   sub_department_id    Int?                    @db.UnsignedInt
-  program_id           Int                     @db.UnsignedInt
-  document_level_id    Int                     @db.UnsignedInt
+  program_id           Int?                    @db.UnsignedInt
+  document_level_id    Int?                    @db.UnsignedInt
   criterion_id         Int?                    @db.UnsignedInt
   course_id            Int?                    @db.UnsignedInt
   current_version      String?                 @db.VarChar(20)
@@ -215,10 +215,10 @@ model docs_qa_documents {
   deleted_by           String?                 @db.VarChar(100)
   deletion_reason      String?                 @db.VarChar(1000)
 
-  department     docs_departments             @relation(fields: [department_id], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  department     docs_departments?            @relation(fields: [department_id], references: [id], onDelete: Restrict, onUpdate: Cascade)
   sub_department docs_sub_departments?        @relation(fields: [sub_department_id], references: [id], onDelete: Restrict, onUpdate: Cascade)
-  program        docs_programs                @relation(fields: [program_id], references: [id], onDelete: Restrict, onUpdate: Cascade)
-  document_level docs_document_levels         @relation(fields: [document_level_id], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  program        docs_programs?               @relation(fields: [program_id], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  document_level docs_document_levels?        @relation(fields: [document_level_id], references: [id], onDelete: Restrict, onUpdate: Cascade)
   criterion      docs_qa_criteria?            @relation(fields: [criterion_id], references: [id], onDelete: Restrict, onUpdate: Cascade)
   course         docs_courses?                @relation(fields: [course_id], references: [id], onDelete: Restrict, onUpdate: Cascade)
   revisions      docs_qa_document_revisions[]
@@ -287,6 +287,8 @@ model docs_qa_document_revisions {
   withdrawn_at    DateTime?            @db.Timestamp(0)
   withdrawal_reason String?            @db.Text
   updated_at      DateTime             @default(now()) @updatedAt @db.Timestamp(3)
+  document_code   String?              @db.VarChar(400)
+  registry_snapshot Json?
 
   document    docs_qa_documents       @relation(fields: [document_id], references: [id], onDelete: Cascade, onUpdate: Cascade)
   events      docs_qa_review_events[]
@@ -297,6 +299,7 @@ model docs_qa_document_revisions {
   @@index([document_id])
   @@index([status, submitted_at])
   @@index([auto_publish, status, effective_date], map: "qa_revision_auto_effective_idx")
+  @@index([document_code])
 }
 
 enum docs_revision_status {

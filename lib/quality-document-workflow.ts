@@ -8,6 +8,7 @@ import { removeQualityFile, revisionFileUrl, revisionReviewFileUrl, storeQuality
 import type { ApprovalQueueItem, QualityReviewItem, QualityWorkflowDetail, RevisionCommand, WorkflowResult } from "@/types/quality-document";
 import { activateQualityPublication, nextQualityRevision, qualityToday, refreshQualityPublications } from "./quality-document-publication";
 import { effectiveDateError } from "./quality-effective-date";
+import { normalizeQualityTitle, qualityTitleError } from "./quality-document-code";
 
 type Transaction = Prisma.TransactionClient;
 function fail(message: string): never { throw new WorkflowError(message); }
@@ -126,12 +127,14 @@ async function writeQualityRevision(form: FormData, userId: string, submit: bool
   let snapshotPath: string | null = null;
   try {
     const id = workflowId(String(form.get("revisionId") ?? ""));
-    const title = String(form.get("title") ?? "").trim();
+    const title = normalizeQualityTitle(form.get("title"));
+    const titleError = qualityTitleError(title);
+    if (titleError) fail(titleError);
     const description = String(form.get("description") ?? "").trim();
     const changeNote = String(form.get("changeNote") ?? "").trim();
     const changeReason = String(form.get("changeReason") ?? "").trim();
     const lockVersion = Number(form.get("lockVersion"));
-    if (!title || title.length > 500 || description.length > 2000 || changeNote.length > 2000 || changeReason.length > 2000) fail("กรุณาระบุชื่อเรื่องไม่เกิน 500 ตัวอักษร และรายละเอียดไม่เกิน 2,000 ตัวอักษร");
+    if (description.length > 2000 || changeNote.length > 2000 || changeReason.length > 2000) fail("กรุณาระบุรายละเอียดไม่เกิน 2,000 ตัวอักษร");
     if (!Number.isSafeInteger(lockVersion) || lockVersion < 0 || !form.has("lockVersion")) fail("ข้อมูลฉบับไม่ถูกต้อง");
     const actor = await qualityActor(userId);
     const original = await prisma.docs_qa_document_revisions.findUnique({ where: { id }, include: { document: true } });
@@ -375,7 +378,7 @@ export async function qualityReviewInbox(userId: string): Promise<QualityReviewI
     const decision = latest && latest.status !== "PENDING" ? latest : null;
     return [{
       id: String(doc.id), documentCode: doc.document_code, title: revision.title,
-      department: doc.department.code, program: doc.program.code,
+      department: doc.department?.code ?? "—", program: doc.program?.code ?? "—",
       phase: returned ? "RETURNED" as const : revision.status,
       targetVersion: ["APPROVED", "SUPERSEDED", "WITHDRAWN"].includes(revision.status) ? revision.version_label : versionLabel(nextQualityRevision(doc.approved_revision_no)),
       roundNo: latest?.round_no ?? 0,

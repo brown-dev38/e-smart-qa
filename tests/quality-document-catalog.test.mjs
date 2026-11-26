@@ -10,87 +10,76 @@ const hook = registerHooks({ resolve(specifier, context, next) {
   }
   return next(specifier, context);
 } });
-const { buildDocumentPrefix, readDocumentDraft } = await import("../lib/quality-document-catalog.ts");
+const { buildDocumentCatalog, previewDocumentCode, readDocumentDraft } = await import("../lib/quality-document-catalog.ts");
+const { buildQualityDocumentCode, buddhistDate, normalizeQualityTitle, parseCriterionChoice, qualityTitleError } = await import("../lib/quality-document-code.ts");
 after(() => hook.deregister());
 
-const catalog = {
+const criterion = (id, parent_id, code, section_number, level_depth, framework_id = 1) => ({
+  id, framework_id, parent_id, code, section_number, level_depth, wfme_standard_type: "NONE", title_th: `เกณฑ์ ${code}`,
+  title_en: null, description_th: null, is_selectable: level_depth === 3, sort_order: id, is_active: true,
+});
+const catalog = buildDocumentCatalog({
   departments: [
-    { value: "MGT", label: "บริหาร", hasSubDepartment: false },
-    { value: "EDU", label: "การศึกษา", hasSubDepartment: true },
+    { id: 1, code: "MED", name_th: "คณะแพทยศาสตร์", has_sub_department: true, is_active: true },
+    { id: 2, code: "OFF", name_th: "สำนักงาน", has_sub_department: false, is_active: true },
   ],
-  subDepartments: { EDU: [{ value: "QA", label: "ประกันคุณภาพ" }, { value: "TCH", label: "การสอน" }] },
-  courses: [{ value: "1", code: "321323", label: "321323 — รายวิชา", program: "M.D." }],
-  programs: [{ value: "M.D.", label: "แพทยศาสตร์", name: "แพทยศาสตร์", framework: "WFME" }],
-  levels: [{ value: "SP", label: "ระเบียบปฏิบัติ" }, { value: "WI", label: "วิธีปฏิบัติงาน" }],
-  criteria: {},
-  criterionCodes: { WFME: ["W1.1.1"] },
-};
-const values = { department: "MGT", curriculum: "M.D.", level: "SP", title: "เอกสาร", description: "" };
+  sub_departments: [{ id: 1, department_id: 1, code: "CUR", name_th: "งานบริหารหลักสูตร", is_active: true }],
+  frameworks: [
+    { id: 1, code: "WFME", prefix_char: "W", name_th: "WFME", name_en: null, version_year: null, is_active: true },
+    { id: 2, code: "AUN-QA", prefix_char: "A", name_th: "AUN-QA", name_en: null, version_year: null, is_active: true },
+  ],
+  programs: [{ id: 1, code: "M.D.", name_th: "แพทยศาสตรบัณฑิต", framework_id: 1, is_active: true }],
+  document_levels: [{ id: 1, code: "SP", name_th: "ระเบียบปฏิบัติ", level_order: 2, is_active: true }],
+  criteria: [criterion(1, null, "W1", "1", 1), criterion(2, 1, "W1.1", "1.1", 2), criterion(3, 2, "W1.1.1", "1.1.1", 3),
+    criterion(4, null, "A1", "1", 1, 2)],
+  courses: [],
+});
+const values = { department: "MED", job: "CUR", criterion: "WFME::W1", level: "SP", title: "ระเบียบปฏิบัติระบบเอกสารคุณภาพ", description: "", effectiveDate: "2026-10-26" };
 
-test("TCH course codes are included only for a valid course in the selected program", () => {
-  const teaching = { ...values, department: "EDU", job: "TCH", courseId: "1" };
-  assert.equal(buildDocumentPrefix(teaching, catalog), "EDU-TCH-321323-SP");
-  assert.equal(buildDocumentPrefix({ ...teaching, courseId: undefined }, catalog), "EDU-TCH-M.D.-SP");
-  assert.equal(buildDocumentPrefix({ ...teaching, job: "QA" }, catalog), null);
-  assert.equal(buildDocumentPrefix({ ...teaching, courseId: "999" }, catalog), null);
-  const restored = readDocumentDraft(JSON.stringify({ values: teaching }), catalog);
-  assert.equal(restored.values.courseId, "1");
-  const invalid = readDocumentDraft(JSON.stringify({ values: { ...teaching, job: "QA" } }), catalog);
-  assert.equal(invalid.values.courseId, undefined);
+test("the code follows หน่วยงาน-งาน-เกณฑ์(ระดับ)_ชื่อ_วันที่อนุมัติ พ.ศ.", () => {
+  assert.equal(previewDocumentCode(values, catalog), "MED-CUR-WFME1(SP)_ระเบียบปฏิบัติระบบเอกสารคุณภาพ_2569-10-26");
+  assert.equal(buddhistDate("2026-01-05"), "2569-01-05");
 });
 
-test("SP codes omit the criterion, including a selection left over from another level", () => {
-  assert.equal(buildDocumentPrefix(values, catalog), "MGT-M.D.-SP");
-  assert.equal(buildDocumentPrefix({ ...values, criterion: "W1.1.1" }, catalog), "MGT-M.D.-SP");
-  assert.equal(buildDocumentPrefix({ ...values, department: "EDU", job: "QA" }, catalog), "EDU-QA-M.D.-SP");
+test("main and sub criteria from every framework can be chosen", () => {
+  const options = catalog.criterionChoices.flatMap(group => group.options);
+  assert.deepEqual(options.map(option => option.code), ["WFME1", "WFME1.1", "WFME1.1.1", "AUN-QA1"]);
+  assert.equal(previewDocumentCode({ ...values, criterion: "WFME::W1.1.1" }, catalog), "MED-CUR-WFME1.1.1(SP)_ระเบียบปฏิบัติระบบเอกสารคุณภาพ_2569-10-26");
+  assert.deepEqual(parseCriterionChoice("AUN-QA::A1"), { framework: "AUN-QA", code: "A1" });
+  assert.equal(parseCriterionChoice("A1"), null);
 });
 
-test("SP requires the other classification fields and validates an optional subdepartment", () => {
-  for (const field of ["department", "curriculum", "level"]) {
-    assert.equal(buildDocumentPrefix({ ...values, [field]: undefined }, catalog), null);
-  }
-  assert.equal(buildDocumentPrefix({ ...values, department: "EDU" }, catalog), "EDU-M.D.-SP");
-  assert.equal(buildDocumentPrefix({ ...values, department: "EDU", job: "" }, catalog), "EDU-M.D.-SP");
-  assert.equal(buildDocumentPrefix({ ...values, department: "EDU", job: "UNKNOWN" }, catalog), null);
+test("every classification part is optional and skipped when empty", () => {
+  const code = overrides => previewDocumentCode({ ...values, ...overrides }, catalog);
+  assert.equal(code({ criterion: undefined }), "MED-CUR(SP)_ระเบียบปฏิบัติระบบเอกสารคุณภาพ_2569-10-26");
+  assert.equal(code({ level: undefined }), "MED-CUR-WFME1_ระเบียบปฏิบัติระบบเอกสารคุณภาพ_2569-10-26");
+  assert.equal(code({ job: undefined }), "MED-WFME1(SP)_ระเบียบปฏิบัติระบบเอกสารคุณภาพ_2569-10-26");
+  assert.equal(code({ department: undefined, job: undefined, criterion: undefined, level: undefined }), "ระเบียบปฏิบัติระบบเอกสารคุณภาพ_2569-10-26");
+  assert.equal(code({ department: undefined, job: undefined }), "WFME1(SP)_ระเบียบปฏิบัติระบบเอกสารคุณภาพ_2569-10-26");
+  assert.equal(code({ department: "OFF", job: "CUR" }), "OFF-WFME1(SP)_ระเบียบปฏิบัติระบบเอกสารคุณภาพ_2569-10-26", "jobs only apply under their department");
 });
 
-test("other document levels allow no criterion and validate a selected criterion", () => {
-  for (const criterion of [undefined, "", "   "]) {
-    assert.equal(buildDocumentPrefix({ ...values, level: "WI", criterion }, catalog), "MGT-M.D.-WI");
-    assert.equal(buildDocumentPrefix({ ...values, department: "EDU", level: "WI", criterion }, catalog), "EDU-M.D.-WI");
-  }
-  assert.equal(buildDocumentPrefix({ ...values, level: "WI", criterion: "INVALID" }, catalog), null);
-  assert.equal(buildDocumentPrefix({ ...values, level: "WI", criterion: "W1.1.1" }, catalog), "MGT-M.D.-WI-W1.1.1");
-  assert.equal(buildDocumentPrefix({ ...values, department: "EDU", level: "WI", criterion: "W1.1.1" }, catalog), "EDU-M.D.-WI-W1.1.1");
+test("title and approval date are required before a code exists", () => {
+  assert.equal(previewDocumentCode({ ...values, title: "  " }, catalog), null);
+  assert.equal(previewDocumentCode({ ...values, effectiveDate: "2026-02-30" }, catalog), null);
 });
 
-test("drafts without a criterion restore and generate document codes", () => {
-  const restored = readDocumentDraft(JSON.stringify({ values: { ...values, level: "WI" } }), catalog);
-  assert.equal(restored.values.criterion, undefined);
-  assert.equal(buildDocumentPrefix(restored.values, catalog), "MGT-M.D.-WI");
+test("titles are validated for use in file names", () => {
+  assert.equal(normalizeQualityTitle("  ระเบียบ   ปฏิบัติ  "), "ระเบียบ ปฏิบัติ");
+  for (const bad of ["a/b", "a\b", "a:b", "a*b", "a?b", "a\"b", "a<b", "a>b", "a|b", ".hidden", "ends."]) assert.ok(qualityTitleError(bad), bad);
+  assert.ok(qualityTitleError(""));
+  assert.ok(qualityTitleError("ก".repeat(201)));
+  assert.equal(qualityTitleError("ระเบียบปฏิบัติ (ฉบับปรับปรุง) 2569"), null);
+  assert.equal(buildQualityDocumentCode({ title: "ชื่อ", date: "2026-10-26", job: "CUR" }), "ชื่อ_2569-10-26", "a job without a department is ignored");
 });
 
-test("saved EDU drafts restore with or without a job", () => {
-  for (const job of [undefined, "", "QA"]) {
-    const restored = readDocumentDraft(JSON.stringify({ values: { ...values, department: "EDU", job } }), catalog);
-    assert.equal(restored.values.job, job || undefined);
-    assert.equal(buildDocumentPrefix(restored.values, catalog), job ? "EDU-QA-M.D.-SP" : "EDU-M.D.-SP");
-  }
-});
-
-test("restoring a saved SP draft clears its previous criterion while preserving other levels", () => {
-  const restore = level => readDocumentDraft(JSON.stringify({ values: { ...values, level, criterion: "W1.1.1" }, hadAttachment: true }), catalog);
-  const sp = restore("SP");
-  assert.equal(sp.values.criterion, undefined);
-  assert.equal(sp.values.level, "SP");
-  assert.equal(sp.hadAttachment, true);
-  assert.equal(restore("WI").values.criterion, "W1.1.1");
-});
-
-test("saved form drafts preserve the effective date and the selected existing document", () => {
-  const restore = effectiveDate => readDocumentDraft(JSON.stringify({ values: { ...values, documentMode: "revision", documentId: "42", effectiveDate } }), catalog).values;
-  assert.equal(restore("2030-01-01").effectiveDate, "2030-01-01");
-  assert.equal(restore("2030-01-01").documentMode, "revision");
-  assert.equal(restore("2030-01-01").documentId, "42");
-  assert.equal(restore("2030-02-30").effectiveDate, undefined);
+test("drafts restore the new fields and drop unknown selections", () => {
+  const restored = readDocumentDraft(JSON.stringify({ values: { ...values, curriculum: "M.D.", courseId: "1" }, hadAttachment: true }), catalog);
+  assert.deepEqual({ ...restored.values }, { documentMode: "new", documentId: undefined, ...values });
+  assert.equal(restored.hadAttachment, true);
+  const invalid = readDocumentDraft(JSON.stringify({ values: { ...values, department: "OFF", job: "CUR", criterion: "W1", level: "XX", effectiveDate: "2030-02-30" } }), catalog);
+  assert.equal(invalid.values.job, undefined);
+  assert.equal(invalid.values.criterion, undefined);
+  assert.equal(invalid.values.level, undefined);
+  assert.equal(invalid.values.effectiveDate, undefined);
 });

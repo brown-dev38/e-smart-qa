@@ -7,7 +7,7 @@ import { listAuditLogAction } from "./audit-actions";
 import { AUDIT_ACTIONS, AUDIT_ENTITIES, type AuditFilter, type AuditItem, type AuditPage } from "@/types/audit";
 
 const outcomes: Record<string, { label: string; color: string }> = {
-  SUCCESS: { label: "สำเร็จ", color: "green" }, FAILED: { label: "ไม่สำเร็จ", color: "red" }, STARTED: { label: "เริ่มดำเนินการ / ยังไม่ยืนยันผล", color: "gold" },
+  SUCCESS: { label: "สำเร็จ", color: "success" }, FAILED: { label: "ไม่สำเร็จ", color: "red" }, STARTED: { label: "เริ่มดำเนินการ / ยังไม่ยืนยันผล", color: "gold" },
 };
 const labels: Record<string, string> = {
   revisionId: "รหัสฉบับ", version: "ฉบับ", comment: "ความเห็น", reason: "เหตุผล", title: "ชื่อเอกสาร", status: "สถานะ",

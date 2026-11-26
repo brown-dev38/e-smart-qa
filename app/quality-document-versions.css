@@ -1,4 +1,4 @@
-.qa-versions-heading { padding: 0 20px 12px; border-bottom: 1px solid var(--color-line); }
+.qa-versions-heading { padding: 0 20px 8px; border-bottom: 1px solid var(--color-line); }
 .qa-versions-heading h2 { overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow-wrap: anywhere; }
 .qa-versions-layout { display: grid; grid-template-columns: 280px minmax(0, 1fr); flex: 1; min-height: 0; }
 .qa-versions-sidebar { overflow-y: auto; padding: 14px; border-right: 1px solid var(--color-line); }
@@ -6,13 +6,13 @@
 .qa-version-option { display: flex; flex-wrap: wrap; gap: 5px 8px; width: 100%; padding: 10px; margin-top: 6px; text-align: left; border: 1px solid var(--color-line); border-radius: 8px; cursor: pointer; }
 .qa-version-option .ant-tag { margin: 0; font-size: 11px; white-space: normal; }
 .qa-version-option-date { flex-basis: 100%; }
-.qa-version-option:hover, .qa-version-option.is-selected { border-color: var(--color-accent); background: var(--color-canvas); }
+.qa-version-option:hover, .qa-version-option.is-selected { border-color: var(--color-accent); background: var(--color-accent-soft); }
 .qa-version-option:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 2px; }
 .qa-version-option:disabled { cursor: wait; opacity: .65; }
 .qa-versions-content { display: flex; flex-direction: column; min-height: 0; min-width: 0; }
-.qa-versions-toolbar { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; padding: 12px 16px; border-bottom: 1px solid var(--color-line); }
+.qa-versions-toolbar { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; padding: 8px 16px; border-bottom: 1px solid var(--color-line); }
 .qa-versions-toolbar .ant-tag { margin: 0; }
-.qa-versions-preview-pane { display: flex; flex-direction: column; flex: 1; min-height: 0; overflow: auto; padding: 12px 16px; background: var(--color-canvas); }
+.qa-versions-preview-pane { display: flex; flex-direction: column; flex: 1; min-height: 0; overflow: auto; padding: 8px 12px; background: var(--color-canvas); }
 .qa-version-metadata { flex: none; margin-bottom: 12px; padding: 8px 10px; border: 1px solid var(--color-line); border-radius: 8px; }
 .qa-version-metadata summary { cursor: pointer; font-size: 12px; overflow-wrap: anywhere; }
 .qa-versions-mobile-select { display: none; }
@@ -25,3 +25,13 @@
   .qa-versions-content { flex: 1; }
   .qa-versions-toolbar, .qa-versions-preview-pane { padding: 10px 12px; }
 }
+/* "ขยายพรีวิว": the preview takes the whole dialog. */
+.qa-versions-modal.is-preview-focus .qa-versions-heading,
+.qa-versions-modal.is-preview-focus .qa-versions-sidebar,
+.qa-versions-modal.is-preview-focus .qa-versions-mobile-select,
+.qa-versions-modal.is-preview-focus .qa-version-metadata { display: none; }
+.qa-versions-modal.is-preview-focus .qa-versions-layout { grid-template-columns: minmax(0, 1fr); }
+@media (min-width: 768px) and (max-width: 1199px) { .qa-versions-layout { grid-template-columns: 240px minmax(0, 1fr); } }
+.qa-versions-modal.is-preview-focus .qa-versions-toolbar-detail { display: none; }
+/* Keep a tall reading area even on short screens; the pane scrolls if the details above need room. */
+.qa-versions-preview-pane .qa-version-preview { min-height: max(320px, calc(100dvh - 300px)); }

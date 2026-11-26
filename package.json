@@ -23,6 +23,7 @@
     "@prisma/client": "^7.10.0",
     "antd": "^6.6.6",
     "bcrypt": "^6.0.0",
+    "dayjs": "^1.11.23",
     "lucide-react": "^1.58.0",
     "next": "16.4.0",
     "next-auth": "^4.24.15",

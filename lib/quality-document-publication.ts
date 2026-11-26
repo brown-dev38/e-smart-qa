@@ -3,6 +3,7 @@ import { prisma } from "./prisma";
 import { revisionFileUrl } from "./quality-document-files";
 import { writeAudit } from "./audit-log";
 import { qualityToday } from "./quality-effective-date";
+import { readRegistrySnapshot } from "./quality-document-number";
 export { qualityToday } from "./quality-effective-date";
 
 
@@ -33,7 +34,15 @@ export async function activateQualityPublication(tx: Prisma.TransactionClient, d
     where: { document_id: doc.id, status: "APPROVED", revision_number: { lt: due.revision_number ?? 0 } },
     data: { status: "SUPERSEDED", superseded_at: now, superseded_by_version: due.version_label },
   });
+  // A revision issued under a new code carries the code and classification the
+  // registry adopts from now on; the registry id keeps old and new codes linked.
+  const snapshot = readRegistrySnapshot(due.registry_snapshot);
   const updated = await tx.docs_qa_documents.update({ where: { id: doc.id }, data: {
+    ...(due.document_code ? { document_code: due.document_code } : {}),
+    ...(snapshot ? {
+      department_id: snapshot.departmentId, sub_department_id: snapshot.subDepartmentId, program_id: snapshot.programId,
+      document_level_id: snapshot.levelId, criterion_id: snapshot.criterionId, course_id: null, sequence_no: null,
+    } : {}),
     title: due.title, description: due.description, current_version: due.version_label,
     status: "PUBLISHED", effective_date: due.effective_date,
     approved_revision_no: Math.max(doc.approved_revision_no ?? -1, due.revision_number ?? 0),
@@ -43,8 +52,11 @@ export async function activateQualityPublication(tx: Prisma.TransactionClient, d
   } });
   await tx.docs_qa_review_events.create({ data: { revision_id: due.id, action: "EFFECTIVE", actor_id: "SYSTEM", actor_name: "ระบบ", comment: `มีผลใช้ฉบับ ${due.version_label}` } });
   await writeAudit(tx, { id: "", name: "ระบบ" }, {
-    action: "EFFECTIVE", entityType: "QUALITY_DOCUMENT", entityId: String(doc.id), entityLabel: doc.document_code,
-    summary: `มีผลใช้ฉบับ ${due.version_label}`, details: { version: due.version_label, previousVersion: doc.current_version, automatic: due.auto_publish },
+    action: "EFFECTIVE", entityType: "QUALITY_DOCUMENT", entityId: String(doc.id), entityLabel: updated.document_code,
+    summary: `มีผลใช้ฉบับ ${due.version_label}`, details: {
+      version: due.version_label, previousVersion: doc.current_version, automatic: due.auto_publish,
+      ...(updated.document_code !== doc.document_code ? { previousCode: doc.document_code, documentCode: updated.document_code } : {}),
+    },
   });
   return updated;
 }

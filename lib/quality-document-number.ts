@@ -1,70 +1,142 @@
 import type { Prisma } from "@prisma/client";
+import type { DocumentSaveResult } from "@/types/quality-document";
 import { prisma } from "./prisma";
-import { ActionError, currentActor } from "./current-actor";
-import { supportsDocumentCriterion } from "./quality-document-catalog";
+import { ActionError } from "./current-actor";
+import {
+  buildQualityDocumentCode, criterionCodeLabel, normalizeQualityTitle, parseCriterionChoice,
+  QUALITY_CODE_MAX, qualityTitleError,
+} from "./quality-document-code";
+import { effectiveDateError } from "./quality-effective-date";
+
+/** Rejections that belong to the title field, so the form can mark it. */
+export class QualityTitleError extends ActionError {}
 
 export function documentField(form: FormData, name: string) {
   const value = form.get(name);
   return typeof value === "string" ? value.trim() : "";
 }
 
-export async function resolveQualityDocumentGroup(form: FormData) {
+/** Registry classification applied when a revision becomes effective. */
+export type QualityRegistrySnapshot = {
+  departmentId: number | null;
+  subDepartmentId: number | null;
+  programId: number | null;
+  levelId: number | null;
+  criterionId: number | null;
+};
+
+export function readRegistrySnapshot(value: Prisma.JsonValue | null): QualityRegistrySnapshot | null {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return null;
+  const id = (key: string) => {
+    const entry = (value as Record<string, unknown>)[key];
+    return typeof entry === "number" && Number.isSafeInteger(entry) && entry > 0 ? entry : null;
+  };
+  return { departmentId: id("departmentId"), subDepartmentId: id("subDepartmentId"), programId: id("programId"),
+    levelId: id("levelId"), criterionId: id("criterionId") };
+}
+
+/**
+ * Every part is optional: หน่วยงาน → ชื่องาน → เกณฑ์ (หลักหรือย่อย) → ระดับเอกสาร.
+ * The program is derived from the criterion's framework (WFME → M.D., AUN-QA → B.PMD.).
+ */
+export async function resolveQualityClassification(form: FormData, db: Prisma.TransactionClient = prisma) {
   const departmentCode = documentField(form, "department").toUpperCase();
   const jobCode = documentField(form, "job").toUpperCase();
-  const programCode = documentField(form, "program").toUpperCase();
   const levelCode = documentField(form, "level").toUpperCase();
-  const criterionCode = supportsDocumentCriterion(levelCode) ? documentField(form, "criterion").toUpperCase() : "";
-  if (!departmentCode || !programCode || !levelCode) throw new ActionError("ข้อมูลสำหรับออกรหัสเอกสารไม่ครบถ้วน");
-  const [department, program, level] = await Promise.all([
-    prisma.docs_departments.findUnique({ where: { code: departmentCode } }),
-    prisma.docs_programs.findUnique({ where: { code: programCode }, include: { framework: true } }),
-    prisma.docs_document_levels.findUnique({ where: { code: levelCode } }),
-  ]);
-  if (!department?.is_active) throw new ActionError("ไม่พบหน่วยงานหลักที่เลือก หรือถูกปิดใช้งานแล้ว");
-  if (!program?.is_active || !program.framework.is_active) throw new ActionError("ไม่พบหลักสูตรที่เลือก หรือถูกปิดใช้งานแล้ว");
-  if (!level?.is_active) throw new ActionError("ไม่พบระดับเอกสารที่เลือก หรือถูกปิดใช้งานแล้ว");
-  if (jobCode && !department.has_sub_department) throw new ActionError("หน่วยงานที่เลือกไม่มีงานย่อย");
-  const subDepartment = jobCode ? await prisma.docs_sub_departments.findUnique({
+  const criterionValue = documentField(form, "criterion");
+  const choice = criterionValue ? parseCriterionChoice(criterionValue) : null;
+  if (criterionValue && !choice) throw new ActionError("กรุณาเลือกเกณฑ์จากรายการ");
+  if (jobCode && !departmentCode) throw new ActionError("กรุณาเลือกหน่วยงานก่อนเลือกชื่องาน");
+
+  const department = departmentCode ? await db.docs_departments.findUnique({ where: { code: departmentCode } }) : null;
+  if (departmentCode && !department?.is_active) throw new ActionError("ไม่พบหน่วยงานที่เลือก หรือถูกปิดใช้งานแล้ว");
+  if (jobCode && !department?.has_sub_department) throw new ActionError("หน่วยงานที่เลือกไม่มีงานย่อย");
+  const subDepartment = jobCode && department ? await db.docs_sub_departments.findUnique({
     where: { department_id_code: { department_id: department.id, code: jobCode } },
   }) : null;
-  if (jobCode && !subDepartment?.is_active) throw new ActionError("ไม่พบงานย่อยที่เลือก หรือถูกปิดใช้งานแล้ว");
-  const criterion = criterionCode ? await prisma.docs_qa_criteria.findUnique({
-    where: { framework_id_code: { framework_id: program.framework_id, code: criterionCode } },
+  if (jobCode && !subDepartment?.is_active) throw new ActionError("ไม่พบชื่องานที่เลือก หรือถูกปิดใช้งานแล้ว");
+
+  const framework = choice ? await db.docs_accreditation_frameworks.findUnique({ where: { code: choice.framework } }) : null;
+  if (choice && !framework?.is_active) throw new ActionError("ไม่พบกรอบเกณฑ์ที่เลือก หรือถูกปิดใช้งานแล้ว");
+  const criterion = choice && framework ? await db.docs_qa_criteria.findUnique({
+    where: { framework_id_code: { framework_id: framework.id, code: choice.code } },
   }) : null;
-  if (criterionCode && !criterion?.is_active) throw new ActionError("ไม่พบเกณฑ์ที่เลือก หรือถูกปิดใช้งานแล้ว");
-  if (criterion && !criterion.is_selectable) throw new ActionError("เกณฑ์ที่เลือกเป็นเพียงหัวข้อกลุ่ม ไม่สามารถผูกเอกสารได้");
-  const courseId = documentField(form, "courseId");
-  if (courseId && (subDepartment?.code !== "TCH" || !/^[1-9]\d{0,9}$/.test(courseId) || Number(courseId) > 4_294_967_295)) {
-    throw new ActionError("เลือกรายวิชาได้เฉพาะงานย่อย TCH และต้องเลือกจากรายการ");
-  }
-  const course = courseId ? await prisma.docs_courses.findUnique({ where: { id: Number(courseId) } }) : null;
-  if (courseId && (!course?.is_active || course.program_id !== program.id)) throw new ActionError("รายวิชาไม่ตรงกับหลักสูตรที่เลือก หรือถูกปิดใช้งานแล้ว");
-  const codePrefix = [department.code, ...(subDepartment ? [subDepartment.code] : []), course ? course.code : program.code, level.code, ...(criterion ? [criterion.code] : [])].join("-");
-  if (codePrefix.length > 96) throw new ActionError("รหัสเอกสารยาวเกิน 100 ตัวอักษร กรุณาตรวจรหัสหมวดหมู่");
-  return { department, subDepartment, program, level, criterion, course, codePrefix };
+  if (choice && !criterion?.is_active) throw new ActionError("ไม่พบเกณฑ์ที่เลือก หรือถูกปิดใช้งานแล้ว");
+  const program = framework ? await db.docs_programs.findFirst({
+    where: { framework_id: framework.id, is_active: true }, orderBy: { id: "asc" },
+  }) : null;
+
+  const level = levelCode ? await db.docs_document_levels.findUnique({ where: { code: levelCode } }) : null;
+  if (levelCode && !level?.is_active) throw new ActionError("ไม่พบระดับเอกสารที่เลือก หรือถูกปิดใช้งานแล้ว");
+
+  const snapshot: QualityRegistrySnapshot = {
+    departmentId: department?.id ?? null, subDepartmentId: subDepartment?.id ?? null, programId: program?.id ?? null,
+    levelId: level?.id ?? null, criterionId: criterion?.id ?? null,
+  };
+  return {
+    snapshot,
+    codeParts: {
+      department: department?.code ?? null,
+      job: subDepartment?.code ?? null,
+      criterion: criterion && framework ? criterionCodeLabel(framework.code, criterion.section_number) : null,
+      level: level?.code ?? null,
+    },
+  };
 }
 
-export async function nextQualityDocumentNumber(group: Awaited<ReturnType<typeof resolveQualityDocumentGroup>>, db: Prisma.TransactionClient = prisma) {
-  const { department, subDepartment, program, level, criterion, course, codePrefix } = group;
-  const scope = { department_id: department.id, sub_department_id: subDepartment?.id ?? null, program_id: program.id,
-    document_level_id: level.id, criterion_id: criterion?.id ?? null, course_id: course?.id ?? null };
-  // Include deleted/withdrawn records and legacy codes so numbers are never reused.
-  const existing = await db.docs_qa_documents.findMany({ where: { OR: [scope, { document_code: { startsWith: `${codePrefix}-` } }] },
-    select: { sequence_no: true, document_code: true, department_id: true, sub_department_id: true, program_id: true, document_level_id: true, criterion_id: true, course_id: true } });
-  let highest = 0;
-  for (const row of existing) {
-    const suffix = row.document_code.startsWith(`${codePrefix}-`) ? row.document_code.slice(codePrefix.length + 1) : "";
-    const sameGroup = Object.entries(scope).every(([key, value]) => row[key as keyof typeof scope] === value);
-    for (const value of [sameGroup ? row.sequence_no : null, suffix]) {
-      if (value && /^\d{1,10}$/.test(value)) highest = Math.max(highest, Number(value));
-    }
-  }
-  if (highest >= 999) throw new ActionError("ลำดับเอกสารในกลุ่มนี้ครบ 999 แล้ว กรุณาติดต่อผู้ดูแลระบบ");
-  const sequence = String(highest + 1).padStart(3, "0");
-  return { sequence, documentCode: `${codePrefix}-${sequence}` };
+/** Validates title and date, then builds the code they produce. */
+export async function qualityDocumentCode(form: FormData, db: Prisma.TransactionClient = prisma) {
+  const title = normalizeQualityTitle(form.get("title"));
+  const titleError = qualityTitleError(title);
+  if (titleError) throw new QualityTitleError(titleError);
+  const date = documentField(form, "effectiveDate");
+  const dateError = effectiveDateError(date);
+  if (dateError) throw new ActionError(dateError.replace("วันที่มีผลใช้บังคับ", "วันที่อนุมัติ"));
+  const classification = await resolveQualityClassification(form, db);
+  const code = buildQualityDocumentCode({ ...classification.codeParts, title, date });
+  if (code.length > QUALITY_CODE_MAX) throw new QualityTitleError(`รหัสเอกสารยาวเกิน ${QUALITY_CODE_MAX} ตัวอักษร กรุณาย่อชื่อเอกสาร`);
+  return { ...classification, title, date, code };
 }
 
-export async function previewQualityDocumentNumber(form: FormData, userId: string) {
-  await currentActor(userId);
-  return nextQualityDocumentNumber(await resolveQualityDocumentGroup(form));
+/**
+ * Serialises title checks across requests; ordinary row locks cannot cover a
+ * title that does not exist yet. Call inside an interactive transaction.
+ */
+export async function lockQualityNames(tx: Prisma.TransactionClient) {
+  const [row] = await tx.$queryRaw<{ locked: bigint | number | null }[]>`SELECT GET_LOCK('e_smart_qa_document_names', 10) AS locked`;
+  if (Number(row?.locked) !== 1) throw new ActionError("ระบบกำลังบันทึกเอกสารอื่น กรุณาลองใหม่อีกครั้ง");
+}
+
+export async function unlockQualityNames(tx: Prisma.TransactionClient) {
+  await tx.$queryRaw`SELECT RELEASE_LOCK('e_smart_qa_document_names')`;
+}
+
+/** Titles are unique across documents still in use; codes are unique forever. */
+export async function assertQualityNameAvailable(tx: Prisma.TransactionClient, title: string, code: string | null, documentId?: bigint) {
+  const others = documentId ? { NOT: { id: documentId } } : {};
+  const sameTitle = await tx.docs_qa_documents.findFirst({
+    where: { ...others, deleted_at: null, status: { not: "ARCHIVED" }, OR: [
+      { title }, { revisions: { some: { title, status: { in: ["DRAFT", "PENDING", "APPROVED"] } } } },
+    ] },
+    select: { document_code: true },
+  });
+  if (sameTitle) throw new QualityTitleError(`ชื่อเอกสารนี้ซ้ำกับเอกสาร ${sameTitle.document_code} กรุณาตั้งชื่อใหม่`);
+  if (!code) return;
+  const sameCode = await tx.docs_qa_documents.findFirst({ where: { ...others, document_code: code }, select: { id: true } })
+    ?? await tx.docs_qa_document_revisions.findFirst({
+      where: { document_code: code, ...(documentId ? { document_id: { not: documentId } } : {}) }, select: { id: true },
+    });
+  if (sameCode) throw new QualityTitleError("รหัสเอกสารนี้มีในระบบแล้ว กรุณาตั้งชื่อเอกสารใหม่");
+}
+
+/** Maps a save failure to the message (and field) shown on the form. */
+export function qualitySaveFailure(error: unknown, scope: string): Extract<DocumentSaveResult, { ok: false }> {
+  if (error instanceof QualityTitleError) return { ok: false, error: error.message, field: "title" };
+  if (error instanceof ActionError) return { ok: false, error: error.message };
+  if ((error as { code?: string }).code === "P2002") {
+    return { ok: false, error: "รหัสเอกสารนี้มีในระบบแล้ว กรุณาตั้งชื่อเอกสารใหม่", field: "title" };
+  }
+  if (error instanceof Error && /ไฟล์|รองรับเฉพาะ/.test(error.message)) return { ok: false, error: error.message };
+  console.error(`[${scope}] Unexpected save failure`, error);
+  return { ok: false, error: "บันทึกเอกสารไม่สำเร็จ กรุณาลองใหม่อีกครั้ง" };
 }

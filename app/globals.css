@@ -3,24 +3,50 @@
 
 @theme inline {
   --font-sans:
-    var(--font-inter), var(--font-kanit), ui-sans-serif, system-ui, sans-serif;
+    var(--font-thai), ui-sans-serif, system-ui, sans-serif;
 
-  --color-canvas: #eef3f1;
+  /* Mirrors `palette` in app/theme.ts — keep both in step. */
+  /* Purple (primary): buttons, links, selected menu. White text on purple ≥ 5.2:1. */
+  --color-accent: #7e57c2;          /* purple */
+  --color-accent-brand: #7e57c2;
+  --color-accent-hover: #5b3a99;    /* purpleDeep */
+  --color-accent-text: #5b3a99;     /* purpleDeep: text on purple pastel */
+  --color-accent-soft: #f4effc;     /* purpleMist */
+  --color-accent-soft-strong: #e9e0f8; /* purpleSoft */
+
+  /* Green (secondary / success) */
+  --color-secondary: #3f9b6e;       /* green */
+  --color-secondary-text: #1f6b45;  /* greenDeep */
+  --color-secondary-soft: #eef7f1;  /* greenMist */
+  --color-secondary-soft-strong: #ddf1e5; /* greenSoft */
+  --color-success: #3f9b6e;
+  --color-success-text: #1f6b45;
+  --color-success-soft: #eef7f1;
+  --color-success-soft-strong: #ddf1e5;
+
+  /* Neutrals */
+  --color-canvas: #f7f5fb;          /* page */
   --color-paper: #ffffff;
-  --color-ink: #0a2a20;
-  --color-ink-soft: #123a2c;
-  --color-line: #d5e2dc;
-  --color-muted: #596f68;
-  --color-accent: #016d53;
-  --color-accent-hover: #015440;
+  --color-ink: #2e2a3a;             /* ink */
+  --color-ink-soft: #4a4458;
+  --color-line: #e7e2f0;            /* line */
+  --color-muted: #6e6880;           /* inkMuted */
   --color-danger: #a33526;
+
+  /* Sidebar: purple pastel (top) fading to green pastel (bottom) */
+  --color-sidebar: #f4effc;
+  --color-sidebar-raised: #f4effc;
+  --color-sidebar-text: #6e6880;
+  --sidebar-background: linear-gradient(180deg, #e9e0f8 0%, #f4effc 38%, #eef7f1 72%, #ddf1e5 100%);
 }
 
 :root {
   color-scheme: light;
-  --scrollbar-track: #eef3f1;
-  --scrollbar-thumb: #a2bcae;
-  --scrollbar-thumb-hover: #6f9682;
+  /* Used by app/theme.ts: Inter for Latin, Kanit for Thai. */
+  --font-thai: var(--font-inter), var(--font-kanit);
+  --scrollbar-track: #f7f5fb;
+  --scrollbar-thumb: #d5cbe8;
+  --scrollbar-thumb-hover: #b3a2d6;
 }
 
 * {

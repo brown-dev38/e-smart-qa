@@ -9,7 +9,7 @@ import QualityDocumentDeleteButton from "./quality-document-delete-button";
 import type { QualityDocumentListItem, QualityDocumentStatus, QualityDocumentScope } from "@/types/quality-document";
 import "./quality-document-list.css";
 
-const STATUS_META = { DRAFT: { label: "ฉบับร่าง", color: "default" }, PUBLISHED: { label: "มีผลใช้บังคับ", color: "green" }, ARCHIVED: { label: "ยกเลิกใช้", color: "orange" } };
+const STATUS_META = { DRAFT: { label: "ฉบับร่าง", color: "default" }, PUBLISHED: { label: "มีผลใช้บังคับ", color: "success" }, ARCHIVED: { label: "ยกเลิกใช้", color: "orange" } };
 const STATUS_FILTERS = [...Object.entries(STATUS_META).map(([value, meta]) => ({ value, label: meta.label })), { value: "RETURNED", label: "ส่งกลับให้แก้ไข" }, { value: "PENDING", label: "รออนุมัติ" }];
 type StatusFilter = QualityDocumentStatus | "RETURNED" | "PENDING";
 function statusTag(doc: QualityDocumentListItem) {
@@ -18,23 +18,28 @@ function statusTag(doc: QualityDocumentListItem) {
   if (doc.status === "PUBLISHED" && doc.open_revision_status) label = doc.open_revision_status === "DRAFT" ? "ใช้งาน · มีร่างใหม่" : "ใช้งาน · ฉบับใหม่รออนุมัติ";
   if (doc.open_revision_returned) { label = doc.status === "PUBLISHED" ? "ใช้งาน · ฉบับใหม่รอแก้ไข" : "ส่งกลับให้แก้ไข"; color = "orange"; }
   if (doc.scheduled_version) {
-    const waiting = doc.scheduled_is_draft ? "ฉบับร่าง · รอมีผล" : "อนุมัติแล้ว · รอมีผล";
+    const waiting = doc.scheduled_is_draft ? "รออนุมัติ" : "อนุมัติแล้ว · รอมีผล";
     label = doc.current_version === null ? `ฉบับ ${doc.scheduled_version} · ${waiting}` : `ใช้งาน ${doc.current_version} · ฉบับ ${doc.scheduled_version} ${waiting}`;
-    color = doc.scheduled_is_draft ? "default" : "blue";
+    color = doc.scheduled_is_draft ? "gold" : "blue";
   }
   return <Tag color={color} className="!m-0 whitespace-normal">{label}</Tag>;
+}
+
+function classificationText(doc: QualityDocumentListItem) {
+  const unit = [doc.department_code, doc.sub_department_code].filter(Boolean).join(" / ");
+  return [unit, doc.program_code].filter(Boolean).join(" · ") || "ไม่ระบุหมวดหมู่";
 }
 
 function effectiveDateDetails(doc: QualityDocumentListItem) {
   const date = doc.effective_date ?? (doc.current_version === null ? doc.scheduled_effective_date : null);
   const formattedDate = (value: string) => {
     const [year, month, day] = value.split("-");
-    return <time dateTime={value} className="whitespace-nowrap">{day}/{month}/{year}</time>;
+    return <time dateTime={value} className="whitespace-nowrap">{day}/{month}/{Number(year) + 543}</time>;
   };
   return <div className="text-xs">
     <p>{date ? formattedDate(date) : "—"}</p>
     {doc.current_version !== null && doc.scheduled_effective_date && <p className="mt-1 text-muted">
-      ฉบับ {doc.scheduled_version} รอมีผล: {formattedDate(doc.scheduled_effective_date)}
+      ฉบับ {doc.scheduled_version} รออนุมัติ: {formattedDate(doc.scheduled_effective_date)}
     </p>}
   </div>;
 }
@@ -65,15 +70,15 @@ export default function QualityDocumentList({ scope, canDelete = false, onUpdate
   const options = useMemo(() => {
     const departments = new Map<string, string>(), programs = new Map<string, string>(), levels = new Map<string, string>();
     for (const doc of documents) {
-      departments.set(doc.department_code, `${doc.department_code} — ${doc.department_name}`);
-      programs.set(doc.program_code, `${doc.program_code} — ${doc.program_name}`);
-      levels.set(doc.level_code, `${doc.level_code} — ${doc.level_name}`);
+      if (doc.department_code) departments.set(doc.department_code, `${doc.department_code} — ${doc.department_name}`);
+      if (doc.program_code) programs.set(doc.program_code, `${doc.program_code} — ${doc.program_name}`);
+      if (doc.level_code) levels.set(doc.level_code, `${doc.level_code} — ${doc.level_name}`);
     }
     const list = (map: Map<string, string>) => [...map].map(([value, label]) => ({ value, label }));
     return { departments: list(departments), programs: list(programs), levels: list(levels) };
   }, [documents]);
   const filtered = useMemo(() => documents.filter(doc =>
-    `${doc.document_code} ${doc.current_version ?? ""} ${doc.title} ${doc.criterion_code ?? ""}`.toLowerCase().includes(search.trim().toLowerCase()) &&
+    `${doc.document_code} ${doc.other_codes.join(" ")} ${doc.current_version ?? ""} ${doc.title} ${doc.criterion_code ?? ""}`.toLowerCase().includes(search.trim().toLowerCase()) &&
     (!department || doc.department_code === department) && (!program || doc.program_code === program) && (!level || doc.level_code === level) &&
     (!status || (status === "RETURNED" ? doc.open_revision_returned : status === "PENDING" ? doc.open_revision_status === "PENDING" : status === "DRAFT" ? doc.status === "DRAFT" && doc.open_revision_status !== "PENDING" && !doc.open_revision_returned : doc.status === status))), [documents, search, department, program, level, status]);
   const currentPage = Math.min(page, Math.max(1, Math.ceil(filtered.length / 5)));
@@ -96,10 +101,10 @@ export default function QualityDocumentList({ scope, canDelete = false, onUpdate
     {downloadButton(doc)}{detailsButton(doc)}{updateButton(doc)}{deleteButton(doc)}
   </div>;
   const columns: NonNullable<TableProps<QualityDocumentListItem>["columns"]> = [
-    { title: "เอกสาร", key: "document", render: (_, doc) => <div><button className="qa-document-title" onClick={() => setSelected(doc.id)}>{doc.title}</button><p className="mt-1 break-all font-mono text-xs text-muted">รหัสเอกสาร: {doc.document_code}</p><p className="mt-1 text-xs text-muted">{doc.current_version !== null ? `ฉบับ: ${doc.current_version}` : "ยังไม่มีฉบับมีผลใช้"}</p><p className="mt-1 text-xs text-muted">{doc.department_code}{doc.sub_department_code ? ` / ${doc.sub_department_code}` : ""} · {doc.program_code}</p></div> },
-    { title: "ประเภท / เกณฑ์", key: "category", width: 125, render: (_, doc) => <div><p className="text-sm">{doc.level_code}</p><p className="text-xs text-muted">{doc.criterion_code ?? "—"}</p></div> },
+    { title: "เอกสาร", key: "document", render: (_, doc) => <div><button className="qa-document-title" onClick={() => setSelected(doc.id)}>{doc.title}</button><p className="mt-1 break-all font-mono text-xs text-muted">รหัสเอกสาร: {doc.document_code}</p><p className="mt-1 text-xs text-muted">{doc.current_version !== null ? `ฉบับ: ${doc.current_version}` : "ยังไม่มีฉบับมีผลใช้"}</p><p className="mt-1 text-xs text-muted">{classificationText(doc)}</p></div> },
+    { title: "ประเภท / เกณฑ์", key: "category", width: 125, render: (_, doc) => <div><p className="text-sm">{doc.level_code ?? "—"}</p><p className="text-xs text-muted">{doc.criterion_code ?? "—"}</p></div> },
     { title: "สถานะ", key: "status", width: 160, render: (_, doc) => statusTag(doc) },
-    { title: "วันที่มีผลใช้บังคับ", key: "effectiveDate", width: 155, render: (_, doc) => effectiveDateDetails(doc) },
+    { title: "วันที่อนุมัติ (พ.ศ.)", key: "effectiveDate", width: 155, render: (_, doc) => effectiveDateDetails(doc) },
     { title: "จัดการเอกสาร", key: "actions", width: canDelete ? 200 : 160, render: (_, doc) => managementActions(doc) },
   ];
   const pagination = { current: currentPage, pageSize: 5, total: filtered.length, onChange: setPage, showSizeChanger: false, hideOnSinglePage: true };
@@ -120,15 +125,15 @@ export default function QualityDocumentList({ scope, canDelete = false, onUpdate
     <p className="my-3 text-xs text-muted">พบ {filtered.length} จาก {documents.length} รายการ · กดชื่อเอกสารเพื่อดูรายละเอียด</p>
     <div className="qa-desktop-documents"><Table<QualityDocumentListItem> rowKey="id" dataSource={filtered} columns={columns} loading={pending} size="small" scroll={{ x: 915 }} pagination={pagination}
       expandable={{ expandedRowRender: doc => <Descriptions size="small" column={2} items={[
-        { key: "department", label: "หน่วยงาน", children: doc.department_name }, { key: "program", label: "หลักสูตร", children: doc.program_name },
+        { key: "department", label: "หน่วยงาน", children: doc.department_name ?? "—" }, { key: "program", label: "หลักสูตร", children: doc.program_name ?? "—" },
         { key: "criterion", label: "เกณฑ์", children: doc.criterion_code ? `${doc.criterion_code} ${doc.criterion_title ?? ""}` : "—" }, { key: "created", label: "สร้างเมื่อ", children: new Intl.DateTimeFormat("th-TH", { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Bangkok" }).format(new Date(doc.created_at)) },
       ]} /> }} locale={{ emptyText: <Empty description={loaded ? "ไม่พบเอกสารตามเงื่อนไข" : "กำลังโหลดเอกสาร…"} /> }} /></div>
     <div className="qa-mobile-documents" aria-busy={pending}>
       {filtered.slice((currentPage - 1) * 5, currentPage * 5).map(doc => <article className="qa-mobile-document" key={doc.id}>
         <button className="qa-document-title" onClick={() => setSelected(doc.id)}>{doc.title}</button>
         <p className="mt-1 break-all font-mono text-xs text-muted">รหัสเอกสาร: {doc.document_code}</p><p className="mt-1 text-xs text-muted">{doc.current_version !== null ? `ฉบับ: ${doc.current_version}` : "ยังไม่มีฉบับมีผลใช้"}</p>
-        <div className="my-3 flex flex-wrap items-center gap-2">{statusTag(doc)}<span className="text-xs text-muted">{doc.department_code} · {doc.program_code}</span></div>
-        <div className="mb-3"><p className="mb-1 text-xs text-muted">วันที่มีผลใช้บังคับ</p>{effectiveDateDetails(doc)}</div>
+        <div className="my-3 flex flex-wrap items-center gap-2">{statusTag(doc)}<span className="text-xs text-muted">{classificationText(doc)}</span></div>
+        <div className="mb-3"><p className="mb-1 text-xs text-muted">วันที่อนุมัติ (พ.ศ.)</p>{effectiveDateDetails(doc)}</div>
         {managementActions(doc)}
       </article>)}
       {!filtered.length && <Empty description={loaded ? "ไม่พบเอกสารตามเงื่อนไข" : "กำลังโหลดเอกสาร…"} />}

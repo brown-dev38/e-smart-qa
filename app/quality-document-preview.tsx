@@ -3,7 +3,7 @@
 import Image from "next/image";
 import { useEffect, useRef, useState, useTransition, type PointerEvent } from "react";
 import { Alert, Button, Empty, Input, Select, Spin } from "antd";
-import { ChevronLeft, ChevronRight, Hand, Scan, ZoomIn, ZoomOut } from "lucide-react";
+import { ChevronLeft, ChevronRight, Hand, Scan, ZoomIn, ZoomOut, MoveHorizontal } from "lucide-react";
 import type { DocumentPreview } from "@/types/quality-document-versions";
 import "./quality-document-preview.css";
 
@@ -31,6 +31,8 @@ export default function QualityDocumentPreview({ url, title }: { url: string; ti
   const [sheet, setSheet] = useState(0);
   const [attempt, setAttempt] = useState(0);
   const [zoom, setZoom] = useState(100);
+  // 100% means "fit": the page width by default, or the whole page when chosen.
+  const [fit, setFit] = useState<"width" | "page">("width");
   const [handTool, setHandTool] = useState(false);
   const [dragging, setDragging] = useState(false);
   const drag = useRef<{ pointerId: number; x: number; y: number; left: number; top: number } | null>(null);
@@ -66,10 +68,11 @@ export default function QualityDocumentPreview({ url, title }: { url: string; ti
     return () => observer.disconnect();
   }, [loading, data?.kind]);
   const availableWidth = Math.max(1, viewportSize.width - 24);
-  const fittedWidth = data?.kind === "pdf"
-    ? Math.min(data.width, availableWidth, Math.max(1, viewportSize.height - 24) * data.width / data.height)
+  const fittedWidth = data?.kind === "pdf" && fit === "page"
+    ? Math.min(availableWidth, Math.max(1, viewportSize.height - 24) * data.width / data.height)
     : availableWidth;
-  function fitPage() {
+  function fitTo(mode: "width" | "page") {
+    setFit(mode);
     setZoom(100);
     viewport.current?.scrollTo({ top: 0, left: 0 });
   }
@@ -117,14 +120,17 @@ export default function QualityDocumentPreview({ url, title }: { url: string; ti
           <Select size="small" aria-label="ระดับการซูม" className="qa-preview-zoom-select" virtual={false} value={zoom} onChange={setZoom}
             options={[50, 75, 100, 125, 150, 175, 200, 225, 250, 275, 300].map(value => ({ value, label: `${value}%` }))} />
           <Button size="small" aria-label="ซูมเข้า" title="ซูมเข้า" icon={<ZoomIn size={16} aria-hidden="true" />} disabled={zoom >= 300} onClick={() => setZoom(value => Math.min(300, value + 25))} />
-          <Button size="small" onClick={fitPage} icon={<Scan size={15} aria-hidden="true" />}>พอดีหน้า</Button>
+          {data.kind === "pdf" && <Button size="small" type={fit === "width" && zoom === 100 ? "primary" : "default"} aria-pressed={fit === "width" && zoom === 100}
+            onClick={() => fitTo("width")} icon={<MoveHorizontal size={15} aria-hidden="true" />}>พอดีความกว้าง</Button>}
+          <Button size="small" type={data.kind === "pdf" && fit === "page" && zoom === 100 ? "primary" : "default"} aria-pressed={data.kind === "pdf" && fit === "page" && zoom === 100}
+            onClick={() => fitTo("page")} icon={<Scan size={15} aria-hidden="true" />}>พอดีหน้า</Button>
         </div>
       </div>
       <div ref={viewport} className={`qa-preview-viewport${handTool ? " is-hand-tool" : ""}${dragging ? " is-dragging" : ""}`} tabIndex={0} role="region" aria-label="พื้นที่พรีวิวเอกสาร เลื่อนเพื่อดูส่วนที่ขยาย"
         onPointerDown={startPan} onPointerMove={movePan} onPointerUp={endPan} onPointerCancel={endPan} onLostPointerCapture={endPan}>
         <div className="qa-preview-surface"><div className="qa-preview-document" style={{ width: fittedWidth, zoom: zoom / 100 }} data-zoom={zoom}>
           {data.kind === "pdf" && <Image src={data.image} width={data.width} height={data.height} alt={`${title} หน้า ${data.page}`}
-            unoptimized draggable={false} className="qa-preview-pdf border border-line bg-white shadow-sm" onDoubleClick={() => { if (!handTool) { if (zoom === 100) setZoom(200); else fitPage(); } }} />}
+            unoptimized draggable={false} className="qa-preview-pdf border border-line bg-white shadow-sm" onDoubleClick={() => { if (!handTool) { if (zoom === 100) setZoom(200); else fitTo(fit); } }} />}
           {data.kind === "text" && <>
             <p className="mb-3 text-xs text-muted">พรีวิวเนื้อหาข้อความจากเอกสาร Word</p>
             {data.truncated && <Alert className="mb-3" type="info" title="เอกสารมีขนาดยาว พรีวิวแสดงเฉพาะข้อความส่วนแรก" />}

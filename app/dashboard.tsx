@@ -293,7 +293,7 @@ function Sidebar({
           type="button"
           onClick={() => onNavigate("overview")}
           aria-label="e-SMART QA · ภาพรวม Dashboard"
-          className="qa-brand-button rounded-lg focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-white"
+          className="qa-brand-button rounded-lg focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-accent"
         >
           <span className="qa-brand-logo flex h-24 w-24 items-center justify-center">
             <Image
@@ -327,7 +327,7 @@ function Sidebar({
       <nav aria-label="เมนูหลัก" className="qa-sidebar-nav">
         <Menu
           key={collapsed ? "collapsed" : "expanded"}
-          theme="dark"
+          theme="light"
           mode="inline"
           inlineCollapsed={collapsed}
           triggerSubMenuAction="hover"
@@ -348,7 +348,7 @@ function Sidebar({
         />
       </nav>
 
-      <div className="qa-sidebar-footer border-t border-white/10 p-4">
+      <div className="qa-sidebar-footer border-t border-line p-4">
         <Tooltip title={collapsed ? `${name} · ${role}` : undefined} placement="right">
           <Button
             type="text"
@@ -363,7 +363,7 @@ function Sidebar({
             </Avatar>
             <span className="qa-sidebar-account-details min-w-0 flex-1 text-left">
               <span className="block truncate text-[13px]">{name}</span>
-              <span className="mt-0.5 block truncate text-[11px] font-normal text-white/55">
+              <span className="mt-0.5 block truncate text-[11px] font-normal text-muted">
                 {role}
               </span>
             </span>
@@ -683,7 +683,7 @@ export default function Dashboard({
         focusable={{ trap: true, focusTriggerAfterClose: false }}
         styles={{
           header: { display: "none" },
-          body: { padding: 0, overflow: "hidden", background: "#0a2e24" },
+          body: { padding: 0, overflow: "hidden", background: "var(--sidebar-background)" },
           section: { maxWidth: "100vw" },
         }}
       >

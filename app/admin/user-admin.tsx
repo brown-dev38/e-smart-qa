@@ -119,7 +119,7 @@ function boolColumn(
     width: 110,
     render: (value: unknown) =>
       value ? (
-        <Tag color="green">ใช้งาน</Tag>
+        <Tag color="success">ใช้งาน</Tag>
       ) : (
         <Tag>ปิดใช้งาน</Tag>
       ),
@@ -450,7 +450,7 @@ function UsersPanel({ data, currentUserId }: { data: UserDirectoryData; currentU
       width: 110,
       render: (value: unknown) =>
         value ? (
-          <Tag color="green">ใช้งาน</Tag>
+          <Tag color="success">ใช้งาน</Tag>
         ) : (
           <Tag>ปิดใช้งาน</Tag>
         ),

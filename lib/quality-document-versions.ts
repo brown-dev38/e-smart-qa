@@ -56,6 +56,7 @@ export async function qualityDocumentVersions(documentId: string, userId: string
       const hasFile = !!(submitted?.file_path || revision.file_path);
       return {
         id: String(revision.id), version: revision.version_label === "DRAFT" ? "ฉบับร่าง" : revision.version_label,
+        code: revision.document_code ?? document.document_code,
         title: submitted?.title ?? revision.title, description: (submitted?.description ?? revision.description) || "",
         changeNote: (submitted?.change_note ?? revision.change_note) || "", state,
         effectiveDate: revision.effective_date?.toISOString().slice(0, 10) ?? null,
@@ -141,7 +142,7 @@ async function renderPdf(bytes: Buffer, pageNumber: number): Promise<DocumentPre
     if (pageNumber > document.numPages) throw new ActionError("ไม่พบหน้าที่เลือก");
     const page = await document.getPage(pageNumber);
     const base = page.getViewport({ scale: 1 });
-    const viewport = page.getViewport({ scale: Math.min(1.6, 1400 / base.width, 2000 / base.height) });
+    const viewport = page.getViewport({ scale: Math.min(2, 1800 / base.width, 2600 / base.height) });
     const width = Math.max(1, Math.ceil(viewport.width)), height = Math.max(1, Math.ceil(viewport.height));
     const canvas = createCanvas(width, height);
     await page.render({ canvas: canvas as unknown as HTMLCanvasElement,

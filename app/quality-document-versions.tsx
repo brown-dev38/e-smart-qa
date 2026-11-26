@@ -2,7 +2,7 @@
 
 import { useEffect, useState, useTransition } from "react";
 import { Alert, Button, Empty, Input, Modal, Select, Tag } from "antd";
-import { CalendarDays, Download, Pencil } from "lucide-react";
+import { CalendarDays, Download, Maximize2, Minimize2, Pencil } from "lucide-react";
 import toast from "react-hot-toast";
 import { qualityDocumentVersionsAction, rescheduleQualityRevisionAction } from "./documents/version-actions";
 import { withdrawQualityDocumentAction } from "./documents/approval-actions";
@@ -15,7 +15,7 @@ import "./quality-document-versions.css";
 const states: Record<VersionState, { label: string; color: string }> = {
   DRAFT: { label: "ฉบับร่าง", color: "default" }, RETURNED: { label: "ส่งกลับให้แก้ไข", color: "orange" },
   PENDING: { label: "รออนุมัติ", color: "gold" }, SCHEDULED: { label: "อนุมัติแล้ว · รอมีผล", color: "blue" },
-  EFFECTIVE: { label: "มีผลใช้บังคับ", color: "green" }, SUPERSEDED: { label: "ยกเลิกใช้", color: "#dc2626" },
+  EFFECTIVE: { label: "มีผลใช้บังคับ", color: "success" }, SUPERSEDED: { label: "ยกเลิกใช้", color: "#dc2626" },
   WITHDRAWN: { label: "ยกเลิกใช้", color: "#dc2626" },
 };
 const date = (value: string | null) => value ? new Intl.DateTimeFormat("th-TH", { dateStyle: "medium", timeZone: "Asia/Bangkok" }).format(new Date(value)) : "ยังไม่กำหนด";
@@ -26,6 +26,8 @@ export default function QualityDocumentVersions({ documentId, onClose, onChanged
   const [selected, setSelected] = useState<string>();
   const [error, setError] = useState<string | null>(null);
   const [attempt, setAttempt] = useState(0);
+  // Hides the version list and document details so the preview uses the whole dialog.
+  const [focusPreview, setFocusPreview] = useState(false);
   const [pending, startTransition] = useTransition();
   const [editing, setEditing] = useState<DocumentVersion | null>(null);
   const [correcting, setCorrecting] = useState<DocumentVersion | null>(null);
@@ -86,12 +88,12 @@ export default function QualityDocumentVersions({ documentId, onClose, onChanged
     { title: "ยกเลิกใช้ · ล่าสุด 2 ฉบับ", versions: detail.versions.filter(item => ["SUPERSEDED", "WITHDRAWN"].includes(item.state)) },
   ] : [];
   return <>
-    <Modal title="รายละเอียดเอกสาร" className="qa-versions-modal" open onCancel={onClose} width={1180} style={{ top: 16 }}
+    <Modal title="รายละเอียดเอกสาร" className={`qa-versions-modal${focusPreview ? " is-preview-focus" : ""}`} open onCancel={onClose} width="min(1600px, calc(100vw - 32px))" style={{ top: 8, paddingBottom: 0 }}
       footer={<>
         {detail?.canWithdraw && <Button danger disabled={pending || saving || !!editing || !!correcting} onClick={() => { setWithdrawReason(""); setWithdrawError(null); setWithdrawing(true); }}>ยกเลิกใช้เอกสาร</Button>}
         <Button onClick={onClose} disabled={saving}>ปิด</Button>
       </>} closable={!saving} mask={{ closable: !saving }} loading={!detail && pending}
-      styles={{ container: { display: "flex", flexDirection: "column", height: "min(820px, calc(100dvh - 32px))", padding: 0, overflow: "hidden" }, header: { padding: "14px 20px 10px", margin: 0 }, body: { flex: 1, minHeight: 0, display: "flex", flexDirection: "column" }, footer: { margin: 0, padding: "10px 20px", borderTop: "1px solid var(--color-line)" } }}>
+      styles={{ container: { display: "flex", flexDirection: "column", height: "calc(100dvh - 16px)", padding: 0, overflow: "hidden" }, header: { padding: "10px 20px 6px", margin: 0 }, body: { flex: 1, minHeight: 0, display: "flex", flexDirection: "column" }, footer: { margin: 0, padding: "6px 20px", borderTop: "1px solid var(--color-line)" } }}>
       {error && <Alert type="error" showIcon className="mx-4 mb-2" title={error} action={<Button onClick={() => setAttempt(value => value + 1)}>ลองใหม่</Button>} />}
       {detail && <>
         <div className="qa-versions-heading"><p className="break-all font-mono text-xs text-muted">{detail.code}</p><h2 className="mt-1 text-sm font-medium" title={detail.title}>{detail.title}</h2></div>
@@ -113,8 +115,13 @@ export default function QualityDocumentVersions({ documentId, onClose, onChanged
             options={groups.filter(group => group.versions.length).map(group => ({ label: group.title, options: group.versions.map(item => ({ value: item.id, label: `${label(item)} · ${states[item.state].label}` })) }))} /></div>
           {revision ? <section className="qa-versions-content" aria-label="รายละเอียดฉบับที่เลือก">
             <div className="qa-versions-toolbar">
+              <Button size="small" type={focusPreview ? "primary" : "default"} aria-pressed={focusPreview}
+                icon={focusPreview ? <Minimize2 size={15} aria-hidden="true" /> : <Maximize2 size={15} aria-hidden="true" />}
+                title={focusPreview ? "แสดงรายการฉบับและรายละเอียด" : "ซ่อนรายการฉบับเพื่อขยายพรีวิว"} onClick={() => setFocusPreview(value => !value)}>
+                {focusPreview ? "แสดงรายการฉบับ" : "ขยายพรีวิว"}</Button>
               <div className="min-w-0 flex-1"><div className="flex flex-wrap items-center gap-2"><h3 className="text-sm font-medium">พรีวิว · {label(revision)}</h3><Tag color={states[revision.state].color}>{states[revision.state].label}</Tag></div>
-                <p className="mt-1 text-xs text-muted">วันที่มีผลใช้: {date(revision.effectiveDate)}</p></div>
+                <p className="qa-versions-toolbar-detail mt-1 text-xs text-muted">วันที่อนุมัติ / มีผลใช้: {date(revision.effectiveDate)}</p>
+                <p className="qa-versions-toolbar-detail mt-1 break-all font-mono text-xs text-muted">รหัสฉบับนี้: {revision.code}{revision.code !== detail.code ? " (รหัสเดิม)" : ""}</p></div>
               {revision.state === "EFFECTIVE" && revision.downloadUrl && <Button size="small" type="primary" href={revision.downloadUrl} download
                 aria-label={`ดาวน์โหลดไฟล์ฉบับ ${revision.version}`} icon={<Download size={15} aria-hidden="true" />} disabled={pending || saving}>ดาวน์โหลดไฟล์</Button>}
               {revision.canReschedule && <Button size="small" icon={<CalendarDays size={15} aria-hidden="true" />} disabled={pending || saving} onClick={() => { setEditing(revision); setEffectiveDate(revision.effectiveDate || ""); setSaveError(null); }}>เปลี่ยนวันที่มีผลใช้</Button>}

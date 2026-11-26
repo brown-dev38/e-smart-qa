@@ -51,7 +51,7 @@ export default function QualityDocumentDeletion() {
       { title: "รหัสเอกสารหลัก", dataIndex: "code", width: 300, render: value => <span className="break-all font-mono text-xs">{value}</span> },
       { title: "ชื่อเอกสาร", dataIndex: "title" },
       { title: "หน่วยงาน", dataIndex: "department", width: 100 },
-      { title: "สถานะ", key: "status", width: 120, render: (_, row) => <Tag color={row.deletedAt ? "red" : row.status === "PUBLISHED" ? "green" : "default"}>{row.deletedAt ? "ลบแล้ว" : row.status === "PUBLISHED" ? "มีผลใช้งาน" : row.status === "ARCHIVED" ? "เก็บถาวร" : "ฉบับร่าง"}</Tag> },
+      { title: "สถานะ", key: "status", width: 120, render: (_, row) => <Tag color={row.deletedAt ? "red" : row.status === "PUBLISHED" ? "success" : "default"}>{row.deletedAt ? "ลบแล้ว" : row.status === "PUBLISHED" ? "มีผลใช้งาน" : row.status === "ARCHIVED" ? "เก็บถาวร" : "ฉบับร่าง"}</Tag> },
       ...(deleted ? [{ title: "เหตุผลที่ลบ", dataIndex: "reason" as const, key: "reason" }] : []),
       { title: "จัดการ", key: "actions", width: 215, render: (_, row) => <div className="flex flex-wrap gap-2"><Button onClick={() => setView(row.id)}>ประวัติ / ฉบับ</Button>{!row.deletedAt && <Button danger icon={<Trash2 size={14} />} onClick={() => { setSelected(row); setReason(""); setConfirmation(""); setError(null); }}>ลบ</Button>}</div> },
     ]} />

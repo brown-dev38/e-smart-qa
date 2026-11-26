@@ -109,7 +109,7 @@ function boolColumn(
   title: string,
   key: string,
   labels: [string, string] = ["ใช้งาน", "ปิดใช้งาน"],
-  color = "green",
+  color = "success",
 ): NonNullable<TableProps<Row>["columns"]>[number] {
   return {
     title,
@@ -656,7 +656,7 @@ function buildConfig(entity: MasterEntity, data: MasterData): EntityConfig {
             "ผูกเอกสารได้",
             "is_selectable",
             ["ได้", "หัวข้อกลุ่ม"],
-            "green",
+            "success",
           ),
           boolColumn("สถานะ", "is_active"),
         ],

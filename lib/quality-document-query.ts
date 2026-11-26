@@ -2,6 +2,7 @@ import { prisma } from "./prisma";
 import { revisionFileUrl } from "./quality-document-files";
 import type { QualityDocumentListItem, QualityDocumentScope } from "@/types/quality-document";
 import { refreshQualityPublications } from "./quality-document-publication";
+import { criterionCodeLabel } from "./quality-document-code";
 
 export async function listQualityDocuments(scope: QualityDocumentScope = {}, actor?: { id: string; admin: boolean }): Promise<
   QualityDocumentListItem[]
@@ -26,8 +27,9 @@ export async function listQualityDocuments(scope: QualityDocumentScope = {}, act
       status: true,
       current_version: true,
       created_by: true,
-      revisions: { where: { OR: [{ open_slot: 1 }, { status: "APPROVED" }] }, orderBy: { id: "desc" }, select: {
-        id: true, status: true, version_label: true, title: true, file_path: true, file_name: true, file_size_bytes: true,
+      // All versions are loaded so earlier codes stay searchable; status logic uses the active ones.
+      revisions: { orderBy: { id: "desc" }, select: {
+        id: true, status: true, open_slot: true, version_label: true, title: true, file_path: true, file_name: true, file_size_bytes: true, document_code: true,
         auto_publish: true, effective_date: true,
         submissions: { orderBy: { round_no: "desc" }, take: 1, select: { status: true } },
         events: { where: { action: "RETURN" }, take: 1, select: { id: true } },
@@ -43,6 +45,7 @@ export async function listQualityDocuments(scope: QualityDocumentScope = {}, act
       criterion: {
         select: {
           code: true,
+          section_number: true,
           title_th: true,
           framework: { select: { code: true } },
         },
@@ -51,15 +54,17 @@ export async function listQualityDocuments(scope: QualityDocumentScope = {}, act
   });
 
   return rows.filter(row => row.status !== "DRAFT" || actor?.admin || row.created_by === actor?.id).map((row) => {
-    const open = row.revisions.find(revision => revision.status === "DRAFT" || revision.status === "PENDING");
-    const approved = row.revisions.find(revision => revision.status === "APPROVED" && revision.version_label === row.current_version);
+    const revisions = row.revisions.filter(revision => revision.open_slot === 1 || revision.status === "APPROVED");
+    const open = revisions.find(revision => revision.status === "DRAFT" || revision.status === "PENDING");
+    const approved = revisions.find(revision => revision.status === "APPROVED" && revision.version_label === row.current_version);
     const showDraft = row.status === "DRAFT";
     const visibleOpen = actor?.admin || row.created_by === actor?.id;
-    const scheduled = row.revisions.find(revision => revision.status === "APPROVED" && revision.version_label !== row.current_version)
+    const scheduled = revisions.find(revision => revision.status === "APPROVED" && revision.version_label !== row.current_version)
       ?? (visibleOpen && open?.status === "DRAFT" && open.auto_publish ? open : undefined);
     return ({
     id: row.id.toString(),
     document_code: row.document_code,
+    other_codes: [...new Set(row.revisions.map(revision => revision.document_code).filter((code): code is string => !!code && code !== row.document_code))],
     title: showDraft && open ? open.title : row.title,
     status: row.status,
     current_version: row.current_version,
@@ -73,16 +78,16 @@ export async function listQualityDocuments(scope: QualityDocumentScope = {}, act
     effective_date: row.effective_date
       ? row.effective_date.toISOString().slice(0, 10)
       : null,
-    department_code: row.department.code,
-    department_name: row.department.name_th,
+    department_code: row.department?.code ?? null,
+    department_name: row.department?.name_th ?? null,
     sub_department_code: row.sub_department?.code ?? null,
     sub_department_name: row.sub_department?.name_th ?? null,
-    program_code: row.program.code,
-    program_name: row.program.name_th,
-    framework_code: row.criterion?.framework.code ?? row.program.framework.code,
-    level_code: row.document_level.code,
-    level_name: row.document_level.name_th,
-    criterion_code: row.criterion?.code ?? null,
+    program_code: row.program?.code ?? null,
+    program_name: row.program?.name_th ?? null,
+    framework_code: row.criterion?.framework.code ?? row.program?.framework.code ?? null,
+    level_code: row.document_level?.code ?? null,
+    level_name: row.document_level?.name_th ?? null,
+    criterion_code: row.criterion ? criterionCodeLabel(row.criterion.framework.code, row.criterion.section_number) : null,
     criterion_title: row.criterion?.title_th ?? null,
     file_path: row.status === "PUBLISHED" && approved?.file_path ? revisionFileUrl(approved.id) : null,
     file_name: showDraft ? open?.file_name ?? null : row.file_name,

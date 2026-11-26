@@ -4,9 +4,9 @@
 
 .qa-sidebar,
 .qa-mobile-drawer {
-  --scrollbar-track: #0a2e24;
-  --scrollbar-thumb: #345d4d;
-  --scrollbar-thumb-hover: #56836d;
+  --scrollbar-track: transparent;
+  --scrollbar-thumb: #d5cbe8;
+  --scrollbar-thumb-hover: #b3a2d6;
 }
 
 .qa-sidebar.ant-layout-sider {
@@ -15,7 +15,8 @@
   z-index: 30;
   display: none;
   height: 100dvh;
-  background: #0a2e24;
+  border-right: 1px solid var(--color-accent-soft-strong);
+  background: var(--sidebar-background);
 }
 
 .qa-sidebar-content {
@@ -23,7 +24,7 @@
   height: 100%;
   min-height: 0;
   flex-direction: column;
-  color: white;
+  color: var(--color-ink);
 }
 
 .qa-brand-header {
@@ -31,7 +32,7 @@
   flex-shrink: 0;
   margin: 0 16px;
   padding: 32px 0 24px;
-  border-bottom: 1px solid rgb(255 255 255 / 12%);
+  border-bottom: 1px solid var(--color-accent-soft-strong);
 }
 
 .qa-brand-button {
@@ -49,7 +50,7 @@
 
 .qa-brand-faculty {
   display: block;
-  color: white;
+  color: var(--color-ink);
   font-size: 18px;
   font-weight: 700;
   line-height: 1.5;
@@ -59,7 +60,7 @@
 .qa-brand-university {
   display: block;
   margin-top: 6px;
-  color: #b8cec3;
+  color: var(--color-sidebar-text);
   font-size: 14px;
   line-height: 1.6;
 }
@@ -129,7 +130,7 @@
 .qa-sidebar-content-collapsed .ant-menu-item-group + .ant-menu-item-group {
   margin-top: 12px;
   padding-top: 12px;
-  border-top: 1px solid rgb(255 255 255 / 8%);
+  border-top: 1px solid var(--color-accent-soft-strong);
 }
 
 .qa-sidebar-content-collapsed .ant-menu-title-content {
@@ -162,45 +163,46 @@
   justify-content: flex-start;
   gap: 12px;
   padding: 10px 12px;
-  color: #d3e4db;
+  color: var(--color-ink);
 }
 
 .qa-account-button.ant-btn:hover,
 .qa-sidebar-close.ant-btn:hover {
-  background: rgb(255 255 255 / 6%);
-  color: white;
+  background: #efe8fa;
+  color: var(--color-ink);
 }
 
 .qa-sidebar-avatar.ant-avatar {
   flex-shrink: 0;
-  background: #254b3d;
-  color: white;
+  border: 1px solid var(--color-secondary-soft-strong);
+  background: var(--color-secondary-soft);
+  color: var(--color-secondary-text);
 }
 
 .qa-user-avatar.ant-avatar {
   flex-shrink: 0;
-  border: 1px solid #d5e2dc;
-  background: #eef3f1;
-  color: #016d53;
+  border: 1px solid var(--color-secondary-soft-strong);
+  background: var(--color-secondary-soft);
+  color: var(--color-secondary-text);
 }
 
 .qa-sidebar-close.ant-btn {
   flex-shrink: 0;
-  color: white;
+  color: var(--color-ink);
 }
 
 .qa-sign-out.ant-btn {
   width: 100%;
-  border-color: rgb(255 255 255 / 15%);
-  background: transparent;
-  color: #c3d8cd;
+  border-color: var(--color-accent-soft-strong);
+  background: var(--color-paper);
+  color: var(--color-muted);
   font-size: 12px;
 }
 
 .qa-sign-out.ant-btn:hover {
-  border-color: #84b99f;
-  background: rgb(255 255 255 / 6%);
-  color: white;
+  border-color: var(--color-accent-brand);
+  background: var(--color-paper);
+  color: var(--color-accent);
 }
 
 .qa-mobile-drawer .ant-drawer-mask {
@@ -268,7 +270,7 @@
 }
 
 .qa-header-project {
-  color: #0a2e24;
+  color: var(--color-ink);
   font-size: 24px;
   font-weight: 700;
   line-height: 1.25;

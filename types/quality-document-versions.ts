@@ -1,6 +1,8 @@
 export type VersionState = "DRAFT" | "RETURNED" | "PENDING" | "SCHEDULED" | "EFFECTIVE" | "SUPERSEDED" | "WITHDRAWN";
 export type DocumentVersion = {
   id: string; version: string; title: string; description: string; changeNote: string;
+  /** Code this version was issued under; older versions may carry a previous code. */
+  code: string;
   state: VersionState; effectiveDate: string | null; approvedAt: string | null;
   fileName: string | null; previewUrl: string | null; downloadUrl: string | null;
   lockVersion: number; canReschedule: boolean; canCorrect: boolean;

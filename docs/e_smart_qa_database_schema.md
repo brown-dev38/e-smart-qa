@@ -495,6 +495,8 @@ MySQL อาจสร้าง index เพิ่มเพื่อรองร�
 
 ### 7.1 เอกสารคุณภาพและการประกอบรหัส
 
+> ตั้งแต่ migration `20261123000000_quality_document_name_codes` รหัสใหม่ใช้รูปแบบ `<หน่วยงาน>-<งาน>-<กรอบ+ข้อเกณฑ์>(<ระดับ>)_<ชื่อเอกสาร>_<วันที่อนุมัติ พ.ศ.>` ประกอบใน `lib/quality-document-code.ts` และตรวจใน `lib/quality-document-number.ts` ไม่มีเลขลำดับแล้ว รายละเอียดอยู่ที่ [คู่มืออนุมัติ](./quality-document-approval.md#รหัสเอกสาร) กฎด้านล่างเป็นของรหัสรูปแบบเดิม ซึ่งเอกสารเก่ายังใช้อยู่
+
 ตรวจใน lib/quality-document-save.ts:
 
 1. หน่วยงาน หลักสูตร ระดับเอกสาร และเกณฑ์ต้องเปิดใช้งาน
@@ -563,6 +565,8 @@ created_by, updated_by, uploaded_by เป็น VARCHAR ไม่มี FK ไ�
 | 20261024020000_preserve_quality_submission_drafts | เก็บสำเนาร่างทุกครั้งที่ส่งตรวจ เชื่อมผลตรวจและนำเข้าเฉพาะรอบที่ยังรออนุมัติ |
 | 20261027000000_align_document_workflow_codes | ย้าย workflow QA → QAS, CM → CUR และเพิ่ม STU โดยเก็บงานย่อยและเอกสารเดิม |
 | 20261027010000_schedule_quality_document_effective_dates | เพิ่ม auto_publish และ index สำหรับฉบับร่างที่รอวันที่มีผลใช้บังคับ |
+| 20261111010000_quality_document_courses | เพิ่ม course_id ในทะเบียนเอกสารคุณภาพ |
+| 20261123000000_quality_document_name_codes | รหัสรูปแบบชื่อเอกสาร: document_code เป็น VARCHAR(400), หน่วยงาน/หลักสูตร/ระดับว่างได้, เพิ่ม document_code และ registry_snapshot รายฉบับ และเติมรหัสเดิมให้ทุกฉบับ |
 
 ตรวจสถานะและ deploy migrations จาก project root หลังตั้ง DATABASE_URL:
 
