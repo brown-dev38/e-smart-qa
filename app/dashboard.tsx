@@ -295,13 +295,13 @@ function Sidebar({
           aria-label="e-SMART QA · ภาพรวม Dashboard"
           className="qa-brand-button rounded-lg focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-accent"
         >
-          <span className="qa-brand-logo flex h-24 w-24 items-center justify-center">
+          <span className="qa-brand-logo flex h-16 w-16 items-center justify-center">
             <Image
               src="/medicine-logo.png"
               alt="ตราคณะแพทยศาสตร์ มหาวิทยาลัยพะเยา"
-              width={96}
-              height={96}
-              className="h-24 w-24 object-contain"
+              width={64}
+              height={64}
+              className="h-16 w-16 object-contain"
             />
           </span>
           <span className="qa-brand-institution">

@@ -5,8 +5,8 @@
 .qa-sidebar,
 .qa-mobile-drawer {
   --scrollbar-track: transparent;
-  --scrollbar-thumb: #d5cbe8;
-  --scrollbar-thumb-hover: #b3a2d6;
+  --scrollbar-thumb: rgba(255, 255, 255, 0.35);
+  --scrollbar-thumb-hover: rgba(255, 255, 255, 0.55);
 }
 
 .qa-sidebar.ant-layout-sider {
@@ -15,7 +15,7 @@
   z-index: 30;
   display: none;
   height: 100dvh;
-  border-right: 1px solid var(--color-accent-soft-strong);
+  border-right: 1px solid rgba(255, 255, 255, 0.18);
   background: var(--sidebar-background);
 }
 
@@ -24,23 +24,23 @@
   height: 100%;
   min-height: 0;
   flex-direction: column;
-  color: var(--color-ink);
+  color: #ffffff;
 }
 
 .qa-brand-header {
   position: relative;
   flex-shrink: 0;
   margin: 0 16px;
-  padding: 32px 0 24px;
-  border-bottom: 1px solid var(--color-accent-soft-strong);
+  padding: 20px 0 16px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.18);
 }
 
 .qa-brand-button {
   display: grid;
   width: 100%;
-  grid-template-columns: 96px minmax(0, 1fr);
+  grid-template-columns: 64px minmax(0, 1fr);
   align-items: center;
-  gap: 16px 10px;
+  gap: 12px;
   text-align: left;
 }
 
@@ -50,19 +50,25 @@
 
 .qa-brand-faculty {
   display: block;
-  color: var(--color-ink);
-  font-size: 18px;
+  overflow: hidden;
+  color: #ffffff;
+  font-size: 16px;
   font-weight: 700;
-  line-height: 1.5;
+  line-height: 1.4;
   letter-spacing: -0.025em;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .qa-brand-university {
   display: block;
-  margin-top: 6px;
+  margin-top: 2px;
+  overflow: hidden;
   color: var(--color-sidebar-text);
-  font-size: 14px;
-  line-height: 1.6;
+  font-size: 12px;
+  line-height: 1.5;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .qa-sidebar-nav {
@@ -77,6 +83,7 @@
 .qa-sidebar-nav .ant-menu-item-group-title {
   padding: 16px 12px 8px;
   font-size: 11px;
+  color: rgba(255, 255, 255, 0.62);
 }
 
 .qa-sidebar-nav .ant-menu-item,
@@ -102,7 +109,7 @@
 
 .qa-sidebar-content-collapsed .qa-brand-header {
   margin-inline: 8px;
-  padding-block: 24px 20px;
+  padding-block: 16px 12px;
 }
 
 .qa-sidebar-content-collapsed .qa-brand-button {
@@ -130,7 +137,7 @@
 .qa-sidebar-content-collapsed .ant-menu-item-group + .ant-menu-item-group {
   margin-top: 12px;
   padding-top: 12px;
-  border-top: 1px solid var(--color-accent-soft-strong);
+  border-top: 1px solid rgba(255, 255, 255, 0.18);
 }
 
 .qa-sidebar-content-collapsed .ant-menu-title-content {
@@ -144,6 +151,10 @@
 .qa-sidebar-content-collapsed .qa-account-button.ant-btn {
   justify-content: center;
   padding: 8px 0;
+}
+
+.qa-sidebar-content .qa-sidebar-footer {
+  border-color: rgba(255, 255, 255, 0.18);
 }
 
 .qa-desktop-menu-button.ant-btn {
@@ -163,20 +174,20 @@
   justify-content: flex-start;
   gap: 12px;
   padding: 10px 12px;
-  color: var(--color-ink);
+  color: #ffffff;
 }
 
 .qa-account-button.ant-btn:hover,
 .qa-sidebar-close.ant-btn:hover {
-  background: #efe8fa;
-  color: var(--color-ink);
+  background: rgba(255, 255, 255, 0.14);
+  color: #ffffff;
 }
 
 .qa-sidebar-avatar.ant-avatar {
   flex-shrink: 0;
-  border: 1px solid var(--color-secondary-soft-strong);
-  background: var(--color-secondary-soft);
-  color: var(--color-secondary-text);
+  border: 1px solid rgba(255, 255, 255, 0.45);
+  background: rgba(255, 255, 255, 0.18);
+  color: #ffffff;
 }
 
 .qa-user-avatar.ant-avatar {
@@ -188,21 +199,25 @@
 
 .qa-sidebar-close.ant-btn {
   flex-shrink: 0;
-  color: var(--color-ink);
+  color: #ffffff;
+}
+
+.qa-sidebar-account-details .text-muted {
+  color: rgba(255, 255, 255, 0.72);
 }
 
 .qa-sign-out.ant-btn {
   width: 100%;
-  border-color: var(--color-accent-soft-strong);
-  background: var(--color-paper);
-  color: var(--color-muted);
+  border-color: rgba(255, 255, 255, 0.35);
+  background: rgba(255, 255, 255, 0.12);
+  color: #ffffff;
   font-size: 12px;
 }
 
 .qa-sign-out.ant-btn:hover {
-  border-color: var(--color-accent-brand);
-  background: var(--color-paper);
-  color: var(--color-accent);
+  border-color: rgba(255, 255, 255, 0.6);
+  background: rgba(255, 255, 255, 0.22);
+  color: #ffffff;
 }
 
 .qa-mobile-drawer .ant-drawer-mask {

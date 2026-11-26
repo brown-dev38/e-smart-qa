@@ -16,7 +16,7 @@ export const palette = {
   ink: "#2E2A3A", // ตัวอักษรหลัก
   inkMuted: "#6E6880", // ตัวอักษรรอง
   line: "#E7E2F0", // เส้นขอบ
-  page: "#F7F5FB", // พื้นหลังหน้า
+  page: "#FFFFFF", // พื้นหลังหน้า
 } as const;
 
 export const antdTheme: ThemeConfig = {
@@ -44,13 +44,16 @@ export const antdTheme: ThemeConfig = {
     Menu: {
       itemBg: "transparent",
       subMenuItemBg: "transparent",
-      itemColor: "#4A4458",
-      itemHoverBg: "rgba(255, 255, 255, 0.6)",
-      itemHoverColor: palette.purpleDeep,
-      // White chip stands out on the purple → green pastel sidebar.
-      itemSelectedBg: "#FFFFFF",
-      itemSelectedColor: palette.purpleDeep,
-      groupTitleColor: "#9A93A8",
+      itemColor: "rgba(255, 255, 255, 0.86)",
+      itemHoverBg: "rgba(255, 255, 255, 0.12)",
+      itemHoverColor: "#FFFFFF",
+      itemActiveBg: "rgba(255, 255, 255, 0.18)",
+      // White-on-purple sidebar: selected item is a translucent white chip.
+      itemSelectedBg: "rgba(255, 255, 255, 0.22)",
+      itemSelectedColor: "#FFFFFF",
+      subMenuItemSelectedColor: "#FFFFFF",
+      groupTitleColor: "rgba(255, 255, 255, 0.62)",
+      popupBg: palette.purpleDeep,
       itemBorderRadius: 10,
       itemMarginInline: 10,
       iconSize: 18,

@@ -1,0 +1,16 @@
+{
+  "permissions": {
+    "allow": [
+      "powershell",
+      "Shell(npx tsc --noEmit)",
+      "Shell(node node_modules\\next\\dist\\bin\\next dev --port 3000)",
+      "Shell(curl.exe:*)",
+      "Shell(Get-Content:*)",
+      "Shell(Select-String:*)",
+      "Shell(Select-Object:*)",
+      "Shell(npx.cmd:*)"
+    ],
+    "deny": [],
+    "defaultMode": "default"
+  }
+}

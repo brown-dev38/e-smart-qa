@@ -22,21 +22,24 @@ export const authOptions: NextAuthOptions = {
     CredentialsProvider({
       name: "credentials",
       credentials: {
-        username: { label: "ชื่อผู้ใช้", type: "text" },
+        username: { label: "ชื่อผู้ใช้หรืออีเมล", type: "text" },
         password: { label: "รหัสผ่าน", type: "password" },
       },
       async authorize(credentials) {
-        const username = credentials?.username?.trim();
+        const identifier = credentials?.username?.trim();
         const password = credentials?.password;
-        if (!username || !password) return null;
+        if (!identifier || !password) return null;
 
+        // Accept either the username or the account email as the login identifier.
         const user = await prisma.users.findFirst({
-          where: { username },
+          where: identifier.includes("@")
+            ? { email: identifier }
+            : { username: identifier },
           include: { role: true },
         });
 
         if (!user || !user.is_active || !user.password_hash) {
-          await authHistory(user ? String(user.id) : "", username, "LOGIN", true);
+          await authHistory(user ? String(user.id) : "", identifier, "LOGIN", true);
           return null;
         }
 

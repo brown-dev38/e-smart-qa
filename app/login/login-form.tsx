@@ -87,7 +87,7 @@ export default function LoginForm() {
             htmlFor="username"
             className="mb-2 block text-sm font-medium text-ink"
           >
-            ชื่อผู้ใช้
+            ชื่อผู้ใช้ หรืออีเมล
           </label>
           <Input
             id="username"

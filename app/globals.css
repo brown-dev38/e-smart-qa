@@ -25,7 +25,7 @@
   --color-success-soft-strong: #ddf1e5;
 
   /* Neutrals */
-  --color-canvas: #f7f5fb;          /* page */
+  --color-canvas: #ffffff;          /* page */
   --color-paper: #ffffff;
   --color-ink: #2e2a3a;             /* ink */
   --color-ink-soft: #4a4458;
@@ -33,11 +33,11 @@
   --color-muted: #6e6880;           /* inkMuted */
   --color-danger: #a33526;
 
-  /* Sidebar: purple pastel (top) fading to green pastel (bottom) */
-  --color-sidebar: #f4effc;
-  --color-sidebar-raised: #f4effc;
-  --color-sidebar-text: #6e6880;
-  --sidebar-background: linear-gradient(180deg, #e9e0f8 0%, #f4effc 38%, #eef7f1 72%, #ddf1e5 100%);
+  /* Sidebar: solid purple with white text */
+  --color-sidebar: #7e57c2;
+  --color-sidebar-raised: #7e57c2;
+  --color-sidebar-text: rgba(255, 255, 255, 0.78);
+  --sidebar-background: #7e57c2;
 }
 
 :root {
