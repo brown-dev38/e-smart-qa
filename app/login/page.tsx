@@ -10,8 +10,8 @@ const proof = [
 
 export default function LoginPage() {
   return (
-    <div className="grid min-h-dvh lg:grid-cols-[1.05fr_1fr]">
-      <aside className="relative hidden flex-col justify-between bg-ink px-12 py-14 text-white/90 lg:flex xl:px-16">
+    <div className="grid min-h-dvh bg-public lg:grid-cols-[1.05fr_1fr]">
+      <aside className="relative hidden flex-col justify-between bg-sidebar px-12 py-14 text-white/90 lg:flex xl:px-16">
         <div>
           <p className="text-[11px] uppercase tracking-[0.18em] text-white/55">
             คณะแพทยศาสตร์ · มหาวิทยาลัยพะเยา

@@ -97,7 +97,7 @@
 .qa-sidebar-nav .ant-menu-item-group-title {
   padding: 16px 12px 8px;
   font-size: 11px;
-  color: rgba(255, 255, 255, 0.62);
+  color: var(--color-sidebar-muted);
 }
 
 .qa-sidebar-nav .ant-menu-item,

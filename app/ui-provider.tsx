@@ -21,15 +21,15 @@ export default function UIProvider({ children }: { children: ReactNode }) {
           style: {
             maxWidth: "min(420px, calc(100vw - 32px))",
             padding: "12px 16px",
-            border: `1px solid ${palette.line}`,
+            border: `1px solid ${palette.border}`,
             borderRadius: 12,
             background: "#ffffff",
-            color: palette.ink,
+            color: palette.text,
             fontFamily: "var(--font-thai), system-ui, sans-serif",
             fontSize: 14,
             lineHeight: 1.6,
             overflowWrap: "anywhere",
-            boxShadow: "0 8px 30px rgba(46, 42, 58, 0.12)",
+            boxShadow: "0 8px 30px rgba(36, 62, 52, 0.12)",
           },
           success: {
             icon: (

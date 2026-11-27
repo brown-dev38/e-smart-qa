@@ -15,8 +15,8 @@ import "./quality-document-versions.css";
 const states: Record<VersionState, { label: string; color: string }> = {
   DRAFT: { label: "ฉบับร่าง", color: "default" }, RETURNED: { label: "ส่งกลับให้แก้ไข", color: "orange" },
   PENDING: { label: "รออนุมัติ", color: "gold" }, SCHEDULED: { label: "อนุมัติแล้ว · รอมีผล", color: "blue" },
-  EFFECTIVE: { label: "มีผลใช้บังคับ", color: "success" }, SUPERSEDED: { label: "ยกเลิกใช้", color: "#dc2626" },
-  WITHDRAWN: { label: "ยกเลิกใช้", color: "#dc2626" },
+  EFFECTIVE: { label: "มีผลใช้บังคับ", color: "success" }, SUPERSEDED: { label: "ยกเลิกใช้", color: "error" },
+  WITHDRAWN: { label: "ยกเลิกใช้", color: "error" },
 };
 const date = (value: string | null) => value ? new Intl.DateTimeFormat("th-TH", { dateStyle: "medium", timeZone: "Asia/Bangkok" }).format(new Date(value)) : "ยังไม่กำหนด";
 const label = (item: DocumentVersion) => item.version === "ฉบับร่าง" ? item.version : `ฉบับ ${item.version}`;

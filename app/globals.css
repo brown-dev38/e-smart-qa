@@ -5,48 +5,73 @@
   --font-sans:
     var(--font-thai), ui-sans-serif, system-ui, sans-serif;
 
-  /* Mirrors `palette` in app/theme.ts — keep both in step. */
-  /* Purple (primary): buttons, links, selected menu. White text on purple ≥ 5.2:1. */
-  --color-accent: #7e57c2;          /* purple */
-  --color-accent-brand: #7e57c2;
-  --color-accent-hover: #5b3a99;    /* purpleDeep */
-  --color-accent-text: #5b3a99;     /* purpleDeep: text on purple pastel */
-  --color-accent-soft: #f4effc;     /* purpleMist */
-  --color-accent-soft-strong: #e9e0f8; /* purpleSoft */
+  /* Mirrors `palette` / `statusColors` in app/theme.ts — keep both in step. */
+  /* Green (primary): buttons, links, input focus. White text on primary ≈ 5.6:1. */
+  --color-accent: #32745b;          /* primary */
+  --color-accent-brand: #32745b;
+  --color-accent-hover: #245e47;    /* primary-hover */
+  --color-accent-text: #204d3c;     /* green-dark: headings, top bar, main icons */
+  --color-accent-soft: #edf5ef;     /* mint */
+  --color-accent-soft-strong: #e3f2e6;
+  --color-heading: #204d3c;
+  --color-active-menu: #2f6a52;
 
-  /* Green (secondary / success) */
-  --color-secondary: #3f9b6e;       /* green */
-  --color-secondary-text: #1f6b45;  /* greenDeep */
-  --color-secondary-soft: #eef7f1;  /* greenMist */
-  --color-secondary-soft-strong: #ddf1e5; /* greenSoft */
-  --color-success: #3f9b6e;
-  --color-success-text: #1f6b45;
-  --color-success-soft: #eef7f1;
-  --color-success-soft-strong: #ddf1e5;
+  /* Secondary follows the same green family (single-brand theme). */
+  --color-secondary: #32745b;
+  --color-secondary-text: #204d3c;
+  --color-secondary-soft: #edf5ef;
+  --color-secondary-soft-strong: #e3f2e6;
+
+  /* Status badges: light background + dark text */
+  --color-success: #2c6b3c;
+  --color-success-text: #2c6b3c;
+  --color-success-soft: #e3f2e6;
+  --color-success-soft-strong: #e3f2e6;
+  --color-warning-soft: #fdf0dc;
+  --color-warning-text: #8a5a12;
+  --color-info-soft: #e6effa;
+  --color-info-text: #2d5a8a;
+  --color-error-soft: #fbe6e1;
+  --color-error-text: #9c3820;
+  --color-neutral-soft: #eef2eb;
+  --color-neutral-text: #4f6248;
 
   /* Neutrals */
-  --color-canvas: #ffffff;          /* page */
-  --color-paper: #ffffff;
-  --color-ink: #2e2a3a;             /* ink */
-  --color-ink-soft: #4a4458;
-  --color-line: #e7e2f0;            /* line */
-  --color-muted: #6e6880;           /* inkMuted */
-  --color-danger: #a33526;
+  --color-canvas: #f3f6f1;          /* page-bg (admin) */
+  --color-public: #fdfefc;          /* page-bg (public) */
+  --color-paper: #ffffff;           /* card */
+  --color-ink: #243e34;             /* text */
+  --color-ink-soft: #3d5248;
+  --color-line: #e1e8dc;            /* border */
+  --color-line-strong: #dde4d8;
+  --color-muted: #6e7d73;
+  --color-muted-alt: #7b8776;
 
-  /* Sidebar: purple sampled from the faculty logo, with white text */
-  --color-sidebar: #874ca0;
-  --color-sidebar-raised: #874ca0;
-  --color-sidebar-text: rgba(255, 255, 255, 0.78);
-  --sidebar-background: #874ca0;
+  /* Danger */
+  --color-danger: #a3391f;          /* error text */
+  --color-danger-button: #b14a33;
+  --color-danger-button-hover: #923a26;
+  --color-alert-border: #ecc5b9;
+  --color-alert-bg: #fffaf8;
+
+  /* Sidebar: dark green */
+  --color-sidebar: #17392d;
+  --color-sidebar-raised: #1f4537;
+  --color-sidebar-text: #c9ddd1;    /* sidebar-fg */
+  --color-sidebar-muted: #7fa592;
+  --color-sidebar-hover: #ffffff12;
+  --color-focus-ring: #f2c46d;
+  --color-count-badge: #e07a4f;
+  --sidebar-background: #17392d;
 }
 
 :root {
   color-scheme: light;
   /* Used by app/theme.ts: Inter for Latin, Kanit for Thai. */
   --font-thai: var(--font-inter), var(--font-kanit);
-  --scrollbar-track: #f7f5fb;
-  --scrollbar-thumb: #d5cbe8;
-  --scrollbar-thumb-hover: #b3a2d6;
+  --scrollbar-track: #f3f6f1;
+  --scrollbar-thumb: #cdd8c9;
+  --scrollbar-thumb-hover: #a9bba5;
 }
 
 * {
@@ -114,5 +139,37 @@ body {
   .login-rise,
   .login-rise-late {
     animation: none;
+  }
+}
+
+/* Status badges (antd Tag presets): light background + dark text, fully rounded. */
+@layer components {
+  /* Neutral by default; the color rules below override it. */
+  .ant-tag.ant-tag {
+    border-color: transparent;
+    border-radius: 999px;
+    padding-inline: 10px;
+    background: var(--color-neutral-soft);
+    color: var(--color-neutral-text);
+  }
+  .ant-tag.ant-tag-gold, .ant-tag.ant-tag-orange, .ant-tag.ant-tag-warning {
+    border-color: transparent; background: var(--color-warning-soft); color: var(--color-warning-text);
+  }
+  .ant-tag.ant-tag-blue, .ant-tag.ant-tag-geekblue, .ant-tag.ant-tag-processing, .ant-tag.ant-tag-cyan {
+    border-color: transparent; background: var(--color-info-soft); color: var(--color-info-text);
+  }
+  .ant-tag.ant-tag-green, .ant-tag.ant-tag-success, .ant-tag.ant-tag-lime {
+    border-color: transparent; background: var(--color-success-soft); color: var(--color-success-text);
+  }
+  .ant-tag.ant-tag-red, .ant-tag.ant-tag-volcano, .ant-tag.ant-tag-error, .ant-tag.ant-tag-magenta {
+    border-color: transparent; background: var(--color-error-soft); color: var(--color-error-text);
+  }
+  .ant-tag .anticon, .ant-tag svg { color: inherit; }
+
+  /* Keyboard focus in the dark sidebar uses the amber ring. */
+  .qa-sidebar :focus-visible,
+  .qa-sidebar .ant-menu-item:focus-visible {
+    outline: 2px solid var(--color-focus-ring);
+    outline-offset: 2px;
   }
 }

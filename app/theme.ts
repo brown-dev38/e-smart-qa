@@ -1,71 +1,119 @@
 import type { ThemeConfig } from "antd";
 
 /**
- * โทนสีหลักของระบบ: ม่วง + เขียว พาสเทล (อิงจากโลโก้คณะ)
+ * โทนสีหลักของระบบ: เขียว + sidebar เขียวเข้ม
  * ใช้ค่าเดียวกันนี้ทั้งใน antd theme และ CSS variables ใน globals.css
  */
 export const palette = {
-  purple: "#7E57C2", // primary (ปุ่ม, ลิงก์, เมนูที่เลือก)
-  purpleDeep: "#5B3A99", // ตัวอักษรบนพื้นม่วงอ่อน
-  purpleSoft: "#E9E0F8", // พื้นม่วงพาสเทล
-  purpleMist: "#F4EFFC", // พื้นม่วงจางมาก
-  green: "#3F9B6E", // success / accent
-  greenDeep: "#1F6B45",
-  greenSoft: "#DDF1E5", // พื้นเขียวพาสเทล
-  greenMist: "#EEF7F1",
-  ink: "#2E2A3A", // ตัวอักษรหลัก
-  inkMuted: "#6E6880", // ตัวอักษรรอง
-  line: "#E7E2F0", // เส้นขอบ
-  page: "#FFFFFF", // พื้นหลังหน้า
+  primary: "#32745B", // ปุ่มหลัก, focus ของ input
+  primaryHover: "#245E47",
+  greenDark: "#204D3C", // หัวข้อ, ชื่อบน top bar, ไอคอนหลัก
+  activeMenu: "#2F6A52", // พื้นเมนู sidebar ที่เลือก
+  mint: "#EDF5EF", // พื้นอ่อน, สถานะที่เลือก
+  text: "#243E34",
+  muted: "#6E7D73",
+  mutedAlt: "#7B8776",
+  border: "#E1E8DC",
+  borderAlt: "#DDE4D8",
+  pageBg: "#F3F6F1", // พื้นหลังหน้า admin
+  publicBg: "#FDFEFC", // พื้นหลังหน้าสาธารณะ (เช่น login)
+  card: "#FFFFFF",
+
+  sidebarBg: "#17392D",
+  sidebarFg: "#C9DDD1",
+  sidebarMuted: "#7FA592",
+  sidebarHover: "#FFFFFF12",
+  focusRing: "#F2C46D",
+  countBadge: "#E07A4F",
+
+  danger: "#B14A33",
+  dangerHover: "#923A26",
+  errorText: "#A3391F",
+  error: "#B8432A",
+  alertBorder: "#ECC5B9",
+  alertBg: "#FFFAF8",
+} as const;
+
+/** Status badges: light background + dark text, fully rounded. */
+export const statusColors = {
+  warning: { bg: "#FDF0DC", text: "#8A5A12" },
+  info: { bg: "#E6EFFA", text: "#2D5A8A" },
+  success: { bg: "#E3F2E6", text: "#2C6B3C" },
+  error: { bg: "#FBE6E1", text: "#9C3820" },
+  neutral: { bg: "#EEF2EB", text: "#4F6248" },
 } as const;
 
 export const antdTheme: ThemeConfig = {
   token: {
-    colorPrimary: palette.purple,
-    colorInfo: palette.purple,
-    colorSuccess: palette.green,
-    colorLink: palette.purpleDeep,
-    colorText: palette.ink,
-    colorTextSecondary: palette.inkMuted,
-    colorBorderSecondary: palette.line,
-    colorBgLayout: palette.page,
+    colorPrimary: palette.primary,
+    colorPrimaryHover: palette.primaryHover,
+    colorInfo: statusColors.info.text,
+    colorSuccess: statusColors.success.text,
+    colorWarning: statusColors.warning.text,
+    colorError: palette.error,
+    colorErrorText: palette.errorText,
+    colorLink: palette.primary,
+    colorLinkHover: palette.primaryHover,
+    colorText: palette.text,
+    colorTextHeading: palette.greenDark,
+    colorTextSecondary: palette.muted,
+    colorTextDescription: palette.muted,
+    colorBorder: palette.borderAlt,
+    colorBorderSecondary: palette.border,
+    colorBgLayout: palette.pageBg,
+    colorBgContainer: palette.card,
+    controlItemBgActive: palette.mint,
+    controlItemBgActiveHover: palette.mint,
     borderRadius: 10,
     fontFamily: "var(--font-thai), system-ui, sans-serif",
     fontSize: 15,
   },
   components: {
     Layout: {
-      headerBg: "#FFFFFF",
+      headerBg: palette.card,
       headerHeight: 64,
       headerPadding: "0 20px",
       siderBg: "transparent",
-      bodyBg: palette.page,
+      bodyBg: palette.pageBg,
     },
     Menu: {
       itemBg: "transparent",
       subMenuItemBg: "transparent",
-      itemColor: "rgba(255, 255, 255, 0.86)",
-      itemHoverBg: "rgba(255, 255, 255, 0.12)",
+      itemColor: palette.sidebarFg,
+      itemHoverBg: palette.sidebarHover,
       itemHoverColor: "#FFFFFF",
-      itemActiveBg: "rgba(255, 255, 255, 0.18)",
-      // White-on-purple sidebar: selected item is a translucent white chip.
-      itemSelectedBg: "rgba(255, 255, 255, 0.22)",
+      itemActiveBg: palette.sidebarHover,
+      // Active item: solid green chip, no side border.
+      itemSelectedBg: palette.activeMenu,
       itemSelectedColor: "#FFFFFF",
       subMenuItemSelectedColor: "#FFFFFF",
-      groupTitleColor: "rgba(255, 255, 255, 0.62)",
-      popupBg: palette.purpleDeep,
+      groupTitleColor: palette.sidebarMuted,
+      popupBg: palette.sidebarBg,
       itemBorderRadius: 10,
       itemMarginInline: 10,
       iconSize: 18,
       collapsedIconSize: 18,
       activeBarBorderWidth: 0,
     },
+    Button: {
+      // Danger buttons use their own red, separate from error text and icons.
+      colorError: palette.danger,
+      colorErrorHover: palette.dangerHover,
+      colorErrorActive: palette.dangerHover,
+    },
+    Badge: {
+      colorError: palette.countBadge,
+    },
+    Alert: {
+      colorErrorBorder: palette.alertBorder,
+      colorErrorBg: palette.alertBg,
+    },
     Card: {
       headerFontSize: 16,
     },
     Table: {
-      headerBg: palette.purpleMist,
-      headerColor: palette.purpleDeep,
+      headerBg: palette.mint,
+      headerColor: palette.greenDark,
     },
   },
 };
