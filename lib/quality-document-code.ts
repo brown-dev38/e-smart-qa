@@ -1,8 +1,8 @@
 // Shared by the browser form and the server so the previewed code is exactly
 // the code that gets stored.
 //
-//   <หน่วยงาน>-<งาน>-<กรอบ+ข้อเกณฑ์>(<ระดับ>)_<ชื่อเอกสาร>_<ปี พ.ศ.-เดือน-วัน>
-//   MED-CUR-WFME1(SP)_ระเบียบปฏิบัติระบบเอกสารคุณภาพ_2569-10-26
+//   <หน่วยงาน>-<งาน>-<กรอบ+ข้อเกณฑ์>-<ระดับ>_<ชื่อเอกสาร>_<ปี พ.ศ.-เดือน-วัน>
+//   MED-CUR-WFME1-SP_ระเบียบปฏิบัติระบบเอกสารคุณภาพ_2569-10-26
 //
 // Every classification part is optional; empty parts are skipped.
 
@@ -63,8 +63,12 @@ export function parseCriterionChoice(value: unknown): { framework: string; code:
   return framework && code && extra === undefined ? { framework, code } : null;
 }
 
+/** The classification part: หน่วยงาน-งาน-เกณฑ์-ระดับ, skipping what is not chosen. */
+export function buildQualityCodeHead(parts: Omit<QualityCodeParts, "title" | "date">): string {
+  return [parts.department, parts.job, parts.criterion, parts.level]
+    .filter((part): part is string => !!part).join("-");
+}
+
 export function buildQualityDocumentCode(parts: QualityCodeParts): string {
-  const head = [parts.department, parts.department ? parts.job : null, parts.criterion]
-    .filter((part): part is string => !!part).join("-") + (parts.level ? `(${parts.level})` : "");
-  return [head, parts.title, buddhistDate(parts.date)].filter(Boolean).join("_");
+  return [buildQualityCodeHead(parts), parts.title, buddhistDate(parts.date)].filter(Boolean).join("_");
 }

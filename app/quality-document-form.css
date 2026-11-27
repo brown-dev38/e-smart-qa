@@ -4,6 +4,7 @@
 .qa-form-section-title { margin-bottom: 16px; font-size: 14px; font-weight: 600; }
 .qa-form-inline-note { align-self: center; margin-bottom: 16px; font-size: 12px; color: var(--color-muted); }
 .qa-form-code-row { display: flex; align-items: center; gap: 8px; padding: 12px; border-radius: 8px; background: var(--color-canvas); }
+.qa-form-code-row .qa-code-placeholder { color: var(--color-muted); font-style: italic; font-family: var(--font-thai), system-ui, sans-serif; }
 .qa-document-form .ant-upload-drag { height: 104px; }
 .qa-document-form .ant-upload-drag .ant-upload-btn { padding: 12px; }
 .qa-criterion-dropdown .ant-select-item-option-content,

@@ -301,7 +301,7 @@ function Sidebar({
               alt="ตราคณะแพทยศาสตร์ มหาวิทยาลัยพะเยา"
               width={64}
               height={64}
-              className="h-16 w-16 object-contain"
+              className="h-full w-full object-contain"
             />
           </span>
           <span className="qa-brand-institution">

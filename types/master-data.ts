@@ -23,7 +23,8 @@ export type QaDepartment = {
 export type QaSubDepartment = {
   document_workflow: DocumentWorkflow | null;
   id: number;
-  department_id: number;
+  /** null = shared job, not tied to a department. */
+  department_id: number | null;
   code: string;
   name_th: string;
   name_en: string | null;

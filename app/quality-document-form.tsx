@@ -8,7 +8,7 @@ import buddhistEra from "dayjs/plugin/buddhistEra";
 import "dayjs/locale/th";
 import { Copy, Eye, FileText, Info, Paperclip, RotateCcw, Save, Trash2, UploadCloud } from "lucide-react";
 import toast from "react-hot-toast";
-import { EMPTY_DOCUMENT, findCriterionChoice, previewDocumentCode, readDocumentDraft, type DocumentCatalog, type DocumentFormValues } from "@/lib/quality-document-catalog";
+import { EMPTY_DOCUMENT, documentCodeParts, findCriterionChoice, jobOptionsFor, previewDocumentCode, readDocumentDraft, type DocumentCatalog, type DocumentFormValues } from "@/lib/quality-document-catalog";
 import { buddhistDate, buddhistYear, normalizeQualityTitle, QUALITY_TITLE_MAX, qualityTitleError } from "@/lib/quality-document-code";
 import { documentDraftKey } from "@/lib/quality-document-draft";
 import { listQualityRevisionTargetsAction, saveQualityDocumentAction } from "./documents/actions";
@@ -56,10 +56,11 @@ export default function QualityDocumentForm({ userId, catalog, initialDocumentId
   const initializedRevision = useRef(false);
   const draftKey = documentDraftKey(userId);
   const department = catalog.departments.find(item => item.value === values.department);
-  const jobOptions = department?.hasSubDepartment ? catalog.subDepartments[department.value] ?? [] : [];
+  const jobOptions = jobOptionsFor(catalog, department?.value);
   const revisionMode = values.documentMode === "revision";
   const target = targets.find(document => document.id === values.documentId);
   const code = previewDocumentCode(values, catalog);
+  const codeParts = documentCodeParts(values, catalog);
   const pendingApproval = !!values.effectiveDate && values.effectiveDate > qualityToday();
   const showClassification = !revisionMode || !!target;
 
@@ -128,7 +129,7 @@ export default function QualityDocumentForm({ userId, catalog, initialDocumentId
     if (!file) { toast.error("กรุณาแนบไฟล์เอกสาร"); return; }
     const payload = new FormData();
     for (const [key, value] of Object.entries({
-      department: current.department, job: department?.hasSubDepartment ? current.job : undefined, criterion: current.criterion, level: current.level,
+      department: current.department, job: jobOptions.some(item => item.value === current.job) ? current.job : undefined, criterion: current.criterion, level: current.level,
       title: normalizeQualityTitle(current.title), description: current.description, effectiveDate: current.effectiveDate, expectedDocumentCode: expectedCode,
     })) payload.set(key, value ?? "");
     if (current.documentMode === "revision") payload.set("documentId", current.documentId ?? "");
@@ -191,10 +192,12 @@ export default function QualityDocumentForm({ userId, catalog, initialDocumentId
           {showClassification && <div className="grid gap-x-4 sm:grid-cols-2">
             <Form.Item name="department" label="หน่วยงาน">
               <Select allowClear placeholder="ไม่ระบุหน่วยงาน" options={catalog.departments.map(item => ({ value: item.value, label: item.label }))}
-                onChange={() => form.setFieldValue("job", undefined)} />
+                onChange={(next?: string) => {
+                  if (!jobOptionsFor(catalog, next).some(item => item.value === form.getFieldValue("job"))) form.setFieldValue("job", undefined);
+                }} />
             </Form.Item>
             <Form.Item name="job" label="ชื่องาน">
-              <Select allowClear placeholder={!department ? "เลือกหน่วยงานก่อน" : jobOptions.length ? "ไม่ระบุชื่องาน" : "หน่วยงานนี้ไม่มีงานย่อย"}
+              <Select allowClear placeholder={jobOptions.length ? "ไม่ระบุชื่องาน" : department ? "หน่วยงานนี้ไม่มีงานย่อย" : "ยังไม่มีงานที่ไม่ผูกหน่วยงาน"}
                 disabled={saving || !jobOptions.length} options={jobOptions} />
             </Form.Item>
             <Form.Item name="criterion" label="เกณฑ์ (หลักหรือย่อย)" className="sm:col-span-2">
@@ -243,10 +246,16 @@ export default function QualityDocumentForm({ userId, catalog, initialDocumentId
       </div>
       <div className="qa-form-code-row mt-4">
         <div className="min-w-0 flex-1"><span className="text-xs text-muted">{revisionMode && target ? "รหัสเอกสารฉบับใหม่" : "รหัสเอกสาร"}</span>
-          <output id="document-code-preview" className="mt-1 block break-all font-mono text-xs" aria-live="polite">{code || "ระบุชื่อเอกสารและวันที่อนุมัติเพื่อดูรหัส"}</output>
+          <output id="document-code-preview" className="mt-1 block break-all font-mono text-xs" aria-live="polite">
+            {/* Shows each part as soon as it is chosen; missing title/date stay as muted placeholders. */}
+            {codeParts.head && <>{codeParts.head}_</>}
+            {codeParts.title ?? <span className="qa-code-placeholder">ชื่อเอกสาร</span>}_
+            {codeParts.date ?? <span className="qa-code-placeholder">วันที่อนุมัติ</span>}
+          </output>
+          {!code && <span className="mt-1 block text-xs text-muted">ระบุชื่อเอกสารและวันที่อนุมัติให้ครบเพื่อออกรหัส</span>}
           {code && <span className="mt-1 block text-xs text-muted">{pendingApproval ? `รออนุมัติ · มีผลวันที่ ${thaiDate(values.effectiveDate!)}` : "มีผลใช้ทันทีเมื่อบันทึก"}</span>}
         </div>
-        <Popover trigger="click" title="รหัสเอกสาร" content={<div className="max-w-72 text-sm leading-6">หน่วยงาน-ชื่องาน-เกณฑ์(ระดับ)_ชื่อเอกสาร_วันที่อนุมัติ พ.ศ.<br />ส่วนที่ไม่ได้เลือกจะถูกข้าม<br />ฉบับใหม่ได้รหัสใหม่ตามชื่อและวันที่อนุมัติ ส่วนรหัสเดิมยังอยู่ในประวัติของเอกสารเดียวกัน<br />แก้ชื่อหลังอนุมัติ รหัสยังคงเดิม</div>}>
+        <Popover trigger="click" title="รหัสเอกสาร" content={<div className="max-w-72 text-sm leading-6">หน่วยงาน-ชื่องาน-เกณฑ์-ระดับ_ชื่อเอกสาร_วันที่อนุมัติ พ.ศ.<br />ส่วนที่ไม่ได้เลือกจะถูกข้าม<br />ฉบับใหม่ได้รหัสใหม่ตามชื่อและวันที่อนุมัติ ส่วนรหัสเดิมยังอยู่ในประวัติของเอกสารเดียวกัน<br />แก้ชื่อหลังอนุมัติ รหัสยังคงเดิม</div>}>
           <Button type="text" size="small" aria-label="วิธีออกรหัสเอกสาร" icon={<Info size={16} aria-hidden="true" />} />
         </Popover>
       </div>

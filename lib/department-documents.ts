@@ -45,11 +45,13 @@ export function buildDepartmentDocumentCatalog(
           workflow: null,
         }];
       }
+      // Shared jobs (no department) are listed under every department that has sub-departments.
       return data.sub_departments
-        .filter((item) => item.is_active && item.department_id === department.id)
+        .filter((item) => item.is_active && (item.department_id === department.id || item.department_id === null))
+        .sort((a, b) => Number(a.department_id === null) - Number(b.department_id === null))
         .map((item) => ({
           ...parent,
-          value: `sub-department:${item.id}`,
+          value: item.department_id === null ? `sub-department:${item.id}:${department.id}` : `sub-department:${item.id}`,
           label: `${item.name_th} (${department.code}/${item.code})`,
           subDepartmentCode: item.code,
           workflow: item.document_workflow ?? null,

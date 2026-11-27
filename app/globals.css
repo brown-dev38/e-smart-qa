@@ -33,11 +33,11 @@
   --color-muted: #6e6880;           /* inkMuted */
   --color-danger: #a33526;
 
-  /* Sidebar: solid purple with white text */
-  --color-sidebar: #7e57c2;
-  --color-sidebar-raised: #7e57c2;
+  /* Sidebar: purple sampled from the faculty logo, with white text */
+  --color-sidebar: #874ca0;
+  --color-sidebar-raised: #874ca0;
   --color-sidebar-text: rgba(255, 255, 255, 0.78);
-  --sidebar-background: #7e57c2;
+  --sidebar-background: #874ca0;
 }
 
 :root {

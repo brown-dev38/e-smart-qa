@@ -190,6 +190,26 @@ export async function loadMasterData(): Promise<MasterData> {
   };
 }
 
+/**
+ * A shared job's code must not repeat any other job's code, and a department's job may not reuse
+ * a shared code, so a code always resolves to one job for a given department.
+ */
+async function requireUniqueJobCode(code: string, departmentId: number | null, id: number | null) {
+  const clash = await prisma.docs_sub_departments.findFirst({
+    where: {
+      code,
+      ...(id !== null ? { id: { not: id } } : {}),
+      ...(departmentId === null ? {} : { department_id: { in: [departmentId] } }),
+    },
+    select: { id: true },
+  }) ?? (departmentId === null ? null : await prisma.docs_sub_departments.findFirst({
+    where: { code, department_id: null, ...(id !== null ? { id: { not: id } } : {}) }, select: { id: true },
+  }));
+  if (clash) throw new InputError(departmentId === null
+    ? "รหัสงานนี้ถูกใช้แล้ว งานที่ไม่ผูกหน่วยงานต้องใช้รหัสที่ไม่ซ้ำกับงานอื่น"
+    : "รหัสงานนี้ซ้ำกับงานอื่นในหน่วยงานเดียวกัน หรือซ้ำกับงานที่ไม่ผูกหน่วยงาน");
+}
+
 async function requireDepartment(id: number) {
   const record = await prisma.docs_departments.findUnique({
     where: { id },
@@ -267,12 +287,9 @@ export async function saveMasterRecord(
       case "sub_departments": {
         const workflow = input.document_workflow == null || input.document_workflow === "" ? null : String(input.document_workflow);
         if (workflow !== null && !["QAS", "CUR", "TCH", "ASM", "ADM", "STU"].includes(workflow)) throw new InputError("รูปแบบเอกสารไม่ถูกต้อง");
-        const departmentId = intValue(
-          input.department_id,
-          "หน่วยงานหลัก",
-          1,
-        );
-        await requireDepartment(departmentId);
+        // No department = a shared job usable under every department.
+        const departmentId = optionalId(input.department_id, "หน่วยงานหลัก");
+        if (departmentId !== null) await requireDepartment(departmentId);
         const data = {
           department_id: departmentId,
           document_workflow: input.document_workflow === undefined ? undefined : workflow as DocumentWorkflow | null,
@@ -282,6 +299,7 @@ export async function saveMasterRecord(
           sort_order: intValue(input.sort_order ?? 0, "ลำดับการแสดงผล"),
           is_active: boolValue(input.is_active, true),
         };
+        await requireUniqueJobCode(data.code, departmentId, id);
         if (id !== null) {
           const previous = await prisma.docs_sub_departments.findUniqueOrThrow({ where: { id } });
           if ((previous.department_id !== data.department_id ||

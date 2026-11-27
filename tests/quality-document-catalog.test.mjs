@@ -10,7 +10,7 @@ const hook = registerHooks({ resolve(specifier, context, next) {
   }
   return next(specifier, context);
 } });
-const { buildDocumentCatalog, previewDocumentCode, readDocumentDraft } = await import("../lib/quality-document-catalog.ts");
+const { buildDocumentCatalog, documentCodeParts, jobOptionsFor, previewDocumentCode, readDocumentDraft } = await import("../lib/quality-document-catalog.ts");
 const { buildQualityDocumentCode, buddhistDate, normalizeQualityTitle, parseCriterionChoice, qualityTitleError } = await import("../lib/quality-document-code.ts");
 after(() => hook.deregister());
 
@@ -23,7 +23,10 @@ const catalog = buildDocumentCatalog({
     { id: 1, code: "MED", name_th: "คณะแพทยศาสตร์", has_sub_department: true, is_active: true },
     { id: 2, code: "OFF", name_th: "สำนักงาน", has_sub_department: false, is_active: true },
   ],
-  sub_departments: [{ id: 1, department_id: 1, code: "CUR", name_th: "งานบริหารหลักสูตร", is_active: true }],
+  sub_departments: [
+    { id: 1, department_id: 1, code: "CUR", name_th: "งานบริหารหลักสูตร", is_active: true },
+    { id: 2, department_id: null, code: "QAS", name_th: "งานประกันคุณภาพ", is_active: true },
+  ],
   frameworks: [
     { id: 1, code: "WFME", prefix_char: "W", name_th: "WFME", name_en: null, version_year: null, is_active: true },
     { id: 2, code: "AUN-QA", prefix_char: "A", name_th: "AUN-QA", name_en: null, version_year: null, is_active: true },
@@ -36,27 +39,43 @@ const catalog = buildDocumentCatalog({
 });
 const values = { department: "MED", job: "CUR", criterion: "WFME::W1", level: "SP", title: "ระเบียบปฏิบัติระบบเอกสารคุณภาพ", description: "", effectiveDate: "2026-10-26" };
 
-test("the code follows หน่วยงาน-งาน-เกณฑ์(ระดับ)_ชื่อ_วันที่อนุมัติ พ.ศ.", () => {
-  assert.equal(previewDocumentCode(values, catalog), "MED-CUR-WFME1(SP)_ระเบียบปฏิบัติระบบเอกสารคุณภาพ_2569-10-26");
+test("the code follows หน่วยงาน-งาน-เกณฑ์-ระดับ_ชื่อ_วันที่อนุมัติ พ.ศ.", () => {
+  assert.equal(previewDocumentCode(values, catalog), "MED-CUR-WFME1-SP_ระเบียบปฏิบัติระบบเอกสารคุณภาพ_2569-10-26");
   assert.equal(buddhistDate("2026-01-05"), "2569-01-05");
 });
 
 test("main and sub criteria from every framework can be chosen", () => {
   const options = catalog.criterionChoices.flatMap(group => group.options);
   assert.deepEqual(options.map(option => option.code), ["WFME1", "WFME1.1", "WFME1.1.1", "AUN-QA1"]);
-  assert.equal(previewDocumentCode({ ...values, criterion: "WFME::W1.1.1" }, catalog), "MED-CUR-WFME1.1.1(SP)_ระเบียบปฏิบัติระบบเอกสารคุณภาพ_2569-10-26");
+  assert.equal(previewDocumentCode({ ...values, criterion: "WFME::W1.1.1" }, catalog), "MED-CUR-WFME1.1.1-SP_ระเบียบปฏิบัติระบบเอกสารคุณภาพ_2569-10-26");
   assert.deepEqual(parseCriterionChoice("AUN-QA::A1"), { framework: "AUN-QA", code: "A1" });
   assert.equal(parseCriterionChoice("A1"), null);
 });
 
 test("every classification part is optional and skipped when empty", () => {
   const code = overrides => previewDocumentCode({ ...values, ...overrides }, catalog);
-  assert.equal(code({ criterion: undefined }), "MED-CUR(SP)_ระเบียบปฏิบัติระบบเอกสารคุณภาพ_2569-10-26");
+  assert.equal(code({ criterion: undefined }), "MED-CUR-SP_ระเบียบปฏิบัติระบบเอกสารคุณภาพ_2569-10-26");
   assert.equal(code({ level: undefined }), "MED-CUR-WFME1_ระเบียบปฏิบัติระบบเอกสารคุณภาพ_2569-10-26");
-  assert.equal(code({ job: undefined }), "MED-WFME1(SP)_ระเบียบปฏิบัติระบบเอกสารคุณภาพ_2569-10-26");
+  assert.equal(code({ job: undefined }), "MED-WFME1-SP_ระเบียบปฏิบัติระบบเอกสารคุณภาพ_2569-10-26");
   assert.equal(code({ department: undefined, job: undefined, criterion: undefined, level: undefined }), "ระเบียบปฏิบัติระบบเอกสารคุณภาพ_2569-10-26");
-  assert.equal(code({ department: undefined, job: undefined }), "WFME1(SP)_ระเบียบปฏิบัติระบบเอกสารคุณภาพ_2569-10-26");
-  assert.equal(code({ department: "OFF", job: "CUR" }), "OFF-WFME1(SP)_ระเบียบปฏิบัติระบบเอกสารคุณภาพ_2569-10-26", "jobs only apply under their department");
+  assert.equal(code({ department: undefined, job: undefined }), "WFME1-SP_ระเบียบปฏิบัติระบบเอกสารคุณภาพ_2569-10-26");
+  assert.equal(code({ department: "OFF", job: "CUR" }), "OFF-WFME1-SP_ระเบียบปฏิบัติระบบเอกสารคุณภาพ_2569-10-26", "jobs only apply under their department");
+});
+
+test("jobs without a department are offered everywhere, even with no department", () => {
+  assert.deepEqual(jobOptionsFor(catalog, "MED").map(item => item.value), ["CUR", "QAS"]);
+  assert.deepEqual(jobOptionsFor(catalog, "OFF").map(item => item.value), ["QAS"]);
+  assert.deepEqual(jobOptionsFor(catalog, undefined).map(item => item.value), ["QAS"]);
+  const code = overrides => previewDocumentCode({ ...values, ...overrides }, catalog);
+  assert.equal(code({ department: "OFF", job: "QAS" }), "OFF-QAS-WFME1-SP_ระเบียบปฏิบัติระบบเอกสารคุณภาพ_2569-10-26");
+  assert.equal(code({ department: undefined, job: "QAS" }), "QAS-WFME1-SP_ระเบียบปฏิบัติระบบเอกสารคุณภาพ_2569-10-26");
+  assert.equal(code({ department: undefined, job: "CUR" }), "WFME1-SP_ระเบียบปฏิบัติระบบเอกสารคุณภาพ_2569-10-26", "a department's job needs its department");
+});
+
+test("the live preview shows chosen parts before the title or date is filled in", () => {
+  assert.deepEqual(documentCodeParts({ department: "MED", title: "", description: "" }, catalog), { head: "MED", title: null, date: null });
+  assert.deepEqual(documentCodeParts({ ...values, title: "" }, catalog), { head: "MED-CUR-WFME1-SP", title: null, date: "2569-10-26" });
+  assert.deepEqual(documentCodeParts({ title: "", description: "" }, catalog), { head: "", title: null, date: null });
 });
 
 test("title and approval date are required before a code exists", () => {
@@ -70,7 +89,7 @@ test("titles are validated for use in file names", () => {
   assert.ok(qualityTitleError(""));
   assert.ok(qualityTitleError("ก".repeat(201)));
   assert.equal(qualityTitleError("ระเบียบปฏิบัติ (ฉบับปรับปรุง) 2569"), null);
-  assert.equal(buildQualityDocumentCode({ title: "ชื่อ", date: "2026-10-26", job: "CUR" }), "ชื่อ_2569-10-26", "a job without a department is ignored");
+  assert.equal(buildQualityDocumentCode({ title: "ชื่อ", date: "2026-10-26", job: "CUR" }), "CUR_ชื่อ_2569-10-26", "the builder keeps a job without a department; the catalog decides which jobs are valid");
 });
 
 test("drafts restore the new fields and drop unknown selections", () => {

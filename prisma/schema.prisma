@@ -94,7 +94,7 @@ model docs_departments {
 model docs_sub_departments {
   document_workflow docs_document_workflow?
   id                Int                     @id @default(autoincrement()) @db.UnsignedInt
-  department_id     Int                     @db.UnsignedInt
+  department_id     Int?                    @db.UnsignedInt
   code              String                  @db.VarChar(20)
   name_th           String                  @db.VarChar(150)
   name_en           String?                 @db.VarChar(150)
@@ -103,7 +103,7 @@ model docs_sub_departments {
   created_at        DateTime                @default(now()) @db.Timestamp(0)
   updated_at        DateTime                @default(now()) @updatedAt @db.Timestamp(0)
 
-  department     docs_departments      @relation(fields: [department_id], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  department     docs_departments?     @relation(fields: [department_id], references: [id], onDelete: Restrict, onUpdate: Cascade)
   documents      docs_qa_documents[]
   work_documents docs_work_documents[]
 

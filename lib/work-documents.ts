@@ -16,11 +16,14 @@ function id(value: unknown) {
 export async function resolveWorkScope(scope: WorkDocumentScope) {
   if (!scope || typeof scope !== "object" || Array.isArray(scope) ||
     [scope.programCode, scope.departmentCode, scope.subDepartmentCode].some((value) => typeof value !== "string" || !value.trim() || value.length > 20)) throw new InputError("เงื่อนไขการเลือกเอกสารไม่ถูกต้อง");
-  const [program, job] = await Promise.all([
+  const [program, department] = await Promise.all([
     prisma.docs_programs.findUnique({ where: { code: scope.programCode }, include: { framework: true } }),
-    prisma.docs_sub_departments.findFirst({ where: { code: scope.subDepartmentCode, department: { code: scope.departmentCode } }, include: { department: true } }),
+    prisma.docs_departments.findUnique({ where: { code: scope.departmentCode } }),
   ]);
-  if (!program?.is_active || !program.framework.is_active || !job?.is_active || !job.department.is_active || !job.department.has_sub_department) throw new InputError("หลักสูตรหรือประเภทงานถูกปิดใช้งานหรือไม่พบข้อมูล");
+  // The department's own job wins over a shared job (no department) with the same code.
+  const job = department ? (await prisma.docs_sub_departments.findFirst({ where: { code: scope.subDepartmentCode, department_id: department.id } })
+    ?? await prisma.docs_sub_departments.findFirst({ where: { code: scope.subDepartmentCode, department_id: null } })) : null;
+  if (!program?.is_active || !program.framework.is_active || !job?.is_active || !department?.is_active || !department.has_sub_department) throw new InputError("หลักสูตรหรือประเภทงานถูกปิดใช้งานหรือไม่พบข้อมูล");
   const workflow = getWorkFlow(job.document_workflow, program.framework.code);
   if (!workflow || workflow.types.length === 0) throw new InputError("ประเภทงานนี้ยังไม่มีรูปแบบเอกสารที่รองรับ");
 
@@ -47,7 +50,7 @@ export async function resolveWorkScope(scope: WorkDocumentScope) {
   }
   return {
     workflow,
-    where: { department_id: job.department_id, sub_department_id: job.id, program_id: program.id, academic_year_id: academicYearId, curriculum_version_id: curriculumVersionId, course_offering_id: courseOfferingId },
+    where: { department_id: department.id, sub_department_id: job.id, program_id: program.id, academic_year_id: academicYearId, curriculum_version_id: curriculumVersionId, course_offering_id: courseOfferingId },
   };
 }
 

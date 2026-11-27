@@ -46,14 +46,13 @@ export async function resolveQualityClassification(form: FormData, db: Prisma.Tr
   const criterionValue = documentField(form, "criterion");
   const choice = criterionValue ? parseCriterionChoice(criterionValue) : null;
   if (criterionValue && !choice) throw new ActionError("กรุณาเลือกเกณฑ์จากรายการ");
-  if (jobCode && !departmentCode) throw new ActionError("กรุณาเลือกหน่วยงานก่อนเลือกชื่องาน");
 
   const department = departmentCode ? await db.docs_departments.findUnique({ where: { code: departmentCode } }) : null;
   if (departmentCode && !department?.is_active) throw new ActionError("ไม่พบหน่วยงานที่เลือก หรือถูกปิดใช้งานแล้ว");
-  if (jobCode && !department?.has_sub_department) throw new ActionError("หน่วยงานที่เลือกไม่มีงานย่อย");
-  const subDepartment = jobCode && department ? await db.docs_sub_departments.findUnique({
-    where: { department_id_code: { department_id: department.id, code: jobCode } },
-  }) : null;
+  // The department's own job wins; a shared job (no department) is valid with any department or none.
+  const subDepartment = !jobCode ? null : (department?.has_sub_department
+    ? await db.docs_sub_departments.findFirst({ where: { department_id: department.id, code: jobCode } })
+    : null) ?? await db.docs_sub_departments.findFirst({ where: { department_id: null, code: jobCode } });
   if (jobCode && !subDepartment?.is_active) throw new ActionError("ไม่พบชื่องานที่เลือก หรือถูกปิดใช้งานแล้ว");
 
   const framework = choice ? await db.docs_accreditation_frameworks.findUnique({ where: { code: choice.framework } }) : null;

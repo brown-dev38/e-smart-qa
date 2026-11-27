@@ -267,15 +267,14 @@ function buildConfig(entity: MasterEntity, data: MasterData): EntityConfig {
     case "sub_departments":
       return {
         description:
-          "งานย่อยใช้เป็นส่วนที่สองของรหัสเอกสาร สำหรับหน่วยงานที่มีงานย่อยเท่านั้น",
+          "งานย่อยใช้เป็นส่วนที่สองของรหัสเอกสาร ผูกกับหน่วยงานหลักหรือไม่ก็ได้ งานที่ไม่ผูกหน่วยงานใช้ได้กับทุกหน่วยงาน",
         addLabel: "เพิ่มงานย่อย",
         fields: [
           {
             key: "department_id",
             label: "หน่วยงานหลัก",
             type: "select",
-            required: true,
-            placeholder: "เลือกหน่วยงานหลัก",
+            placeholder: "ไม่เลือก = ใช้ได้กับทุกหน่วยงาน",
             options: data.departments.map((item) => ({
               value: item.id,
               label: `${item.code} — ${item.name_th}`,
@@ -323,6 +322,7 @@ function buildConfig(entity: MasterEntity, data: MasterData): EntityConfig {
               const department = data.departments.find(
                 (item) => item.id === Number(value),
               );
+              if (value == null) return <span className="text-muted">ทุกหน่วยงาน</span>;
               return department
                 ? `${department.code} — ${department.name_th}`
                 : "—";
@@ -336,7 +336,6 @@ function buildConfig(entity: MasterEntity, data: MasterData): EntityConfig {
           boolColumn("สถานะ", "is_active"),
         ],
         defaults: {
-          department_id: data.departments[0]?.id,
           sort_order: 0,
           is_active: true,
         },

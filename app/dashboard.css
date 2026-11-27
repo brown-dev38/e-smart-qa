@@ -44,6 +44,20 @@
   text-align: left;
 }
 
+.qa-brand-logo {
+  flex-shrink: 0;
+  overflow: hidden;
+  border-radius: 50%;
+  background: #ffffff;
+  padding: 6px;
+}
+
+.qa-brand-logo img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
 .qa-brand-institution {
   min-width: 0;
 }
@@ -117,8 +131,7 @@
   justify-content: center;
 }
 
-.qa-sidebar-content-collapsed .qa-brand-logo,
-.qa-sidebar-content-collapsed .qa-brand-logo img {
+.qa-sidebar-content-collapsed .qa-brand-logo {
   width: 56px;
   height: 56px;
 }

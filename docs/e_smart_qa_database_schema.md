@@ -50,7 +50,7 @@ erDiagram
     role o|--o{ users : role_id
     departments o|--o{ users : department_id
     positions o|--o{ users : position_id
-    docs_departments ||--o{ docs_sub_departments : department_id
+    docs_departments o|--o{ docs_sub_departments : department_id
     docs_accreditation_frameworks ||--o{ docs_programs : framework_id
     docs_accreditation_frameworks ||--o{ docs_qa_criteria : framework_id
     docs_qa_criteria o|--o{ docs_qa_criteria : parent_id
@@ -158,7 +158,7 @@ erDiagram
 | --- | --- | --- | --- | --- |
 | `document_workflow` | ENUM('QAS','CUR','TCH','ASM','ADM','STU') | NULL | — | รูปแบบเอกสารของงาน; NULL และ STU ใช้เอกสารคุณภาพทั่วไป |
 | `id` | INT UNSIGNED | NN, PK, AI | AI | รหัสรายการ |
-| `department_id` | INT UNSIGNED | NN, FK → docs_departments.id | — | หน่วยงาน |
+| `department_id` | INT UNSIGNED | NULL, FK → docs_departments.id | — | หน่วยงาน; NULL = งานที่ไม่ผูกหน่วยงาน ใช้ได้กับทุกหน่วยงาน (ตั้งแต่ migration `20261127000000_shared_sub_departments`) |
 | `code` | VARCHAR(20) | NN | — | รหัสงาน แก้ไขแยกจาก document_workflow ได้ |
 | `name_th` | VARCHAR(150) | NN | — | ชื่อภาษาไทย |
 | `name_en` | VARCHAR(150) | NULL | — | ชื่อภาษาอังกฤษ |
@@ -456,7 +456,7 @@ Enums ใช้เป็นชนิด ENUM ของคอลัมน์ MySQ
 | --- | --- | --- |
 | `users` | refId; username; email | — |
 | `docs_departments` | code | — |
-| `docs_sub_departments` | (department_id, code) | — |
+| `docs_sub_departments` | (department_id, code); แอปตรวจเพิ่มว่ารหัสงานที่ไม่ผูกหน่วยงานต้องไม่ซ้ำกับงานใด และงานของหน่วยงานต้องไม่ซ้ำรหัสงานที่ไม่ผูกหน่วยงาน | — |
 | `docs_accreditation_frameworks` | code | — |
 | `docs_programs` | code | (framework_id) |
 | `docs_document_levels` | code | — |
@@ -495,7 +495,7 @@ MySQL อาจสร้าง index เพิ่มเพื่อรองร�
 
 ### 7.1 เอกสารคุณภาพและการประกอบรหัส
 
-> ตั้งแต่ migration `20261123000000_quality_document_name_codes` รหัสใหม่ใช้รูปแบบ `<หน่วยงาน>-<งาน>-<กรอบ+ข้อเกณฑ์>(<ระดับ>)_<ชื่อเอกสาร>_<วันที่อนุมัติ พ.ศ.>` ประกอบใน `lib/quality-document-code.ts` และตรวจใน `lib/quality-document-number.ts` ไม่มีเลขลำดับแล้ว รายละเอียดอยู่ที่ [คู่มืออนุมัติ](./quality-document-approval.md#รหัสเอกสาร) กฎด้านล่างเป็นของรหัสรูปแบบเดิม ซึ่งเอกสารเก่ายังใช้อยู่
+> ตั้งแต่ migration `20261123000000_quality_document_name_codes` รหัสใหม่ใช้รูปแบบ `<หน่วยงาน>-<งาน>-<กรอบ+ข้อเกณฑ์>-<ระดับ>_<ชื่อเอกสาร>_<วันที่อนุมัติ พ.ศ.>` ประกอบใน `lib/quality-document-code.ts` และตรวจใน `lib/quality-document-number.ts` ไม่มีเลขลำดับแล้ว รายละเอียดอยู่ที่ [คู่มืออนุมัติ](./quality-document-approval.md#รหัสเอกสาร) กฎด้านล่างเป็นของรหัสรูปแบบเดิม ซึ่งเอกสารเก่ายังใช้อยู่
 
 ตรวจใน lib/quality-document-save.ts:
 
