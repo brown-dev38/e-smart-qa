@@ -89,3 +89,19 @@ test("handles empty master data without falling back to hardcoded choices", () =
     curriculum: null, workType: null,
   });
 });
+
+test("shared job types (no department) are offered under every active department", () => {
+  const data = masterData();
+  data.sub_departments.push(
+    { id: 6, department_id: null, code: "QAS", name_th: "งานประกันคุณภาพกลาง", is_active: true, document_workflow: "QAS" },
+    { id: 7, department_id: null, code: "GONE", name_th: "ปิดแล้ว", is_active: false },
+  );
+  const catalog = buildDepartmentDocumentCatalog(data);
+  const byDepartment = code => catalog.workTypes.filter(item => item.departmentCode === code).map(item => item.subDepartmentCode);
+  assert.deepEqual(byDepartment("EDU"), ["TCH", "CUSTOM-QA", "QAS"], "own jobs first, then shared");
+  assert.deepEqual(byDepartment("MGT"), [null, "QAS"], "a department without sub-departments keeps its own entry and gains shared jobs");
+  assert.deepEqual(byDepartment("OLD"), [], "inactive departments stay hidden");
+  const values = catalog.workTypes.map(item => item.value);
+  assert.equal(new Set(values).size, values.length, "a shared job has a distinct value under each department");
+  assert.equal(catalog.workTypes.find(item => item.departmentCode === "MGT" && item.subDepartmentCode === "QAS").workflow, "QAS");
+});

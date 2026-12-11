@@ -37,7 +37,7 @@ test("only approved files can be downloaded for use; review access is limited to
     const warm = await fetch(base, { headers: { cookie: cookies.owner }, signal: AbortSignal.timeout(45_000) });
     assert.equal(warm.status, 200);
     await warm.arrayBuffer();
-    const manifest = JSON.parse(await readFile(path.join(root, ".next/dev/server/server-reference-manifest.json"), "utf8"));
+    const manifest = JSON.parse(await readFile(path.join(root, process.env.NEXT_TEST_MANIFEST || ".next/dev/server/server-reference-manifest.json"), "utf8"));
     const actionIds = new Map(Object.entries(manifest.node).map(([id, action]) => [action.exportedName, id]));
     async function action(name, args, actor = "owner") {
       const response = await fetch(base, {

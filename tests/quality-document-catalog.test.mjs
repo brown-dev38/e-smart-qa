@@ -11,7 +11,7 @@ const hook = registerHooks({ resolve(specifier, context, next) {
   return next(specifier, context);
 } });
 const { buildDocumentCatalog, documentCodeParts, jobOptionsFor, previewDocumentCode, readDocumentDraft } = await import("../lib/quality-document-catalog.ts");
-const { buildQualityDocumentCode, buddhistDate, normalizeQualityTitle, parseCriterionChoice, qualityTitleError } = await import("../lib/quality-document-code.ts");
+const { buildQualityDocumentCode, buddhistDate, manualCodeError, MANUAL_CODE_MAX, normalizeManualCode, normalizeQualityTitle, parseCriterionChoice, qualityTitleError } = await import("../lib/quality-document-code.ts");
 after(() => hook.deregister());
 
 const criterion = (id, parent_id, code, section_number, level_depth, framework_id = 1) => ({
@@ -94,11 +94,40 @@ test("titles are validated for use in file names", () => {
 
 test("drafts restore the new fields and drop unknown selections", () => {
   const restored = readDocumentDraft(JSON.stringify({ values: { ...values, curriculum: "M.D.", courseId: "1" }, hadAttachment: true }), catalog);
-  assert.deepEqual({ ...restored.values }, { documentMode: "new", documentId: undefined, ...values });
+  assert.deepEqual({ ...restored.values }, { documentMode: "new", documentId: undefined, codeMode: "auto", customCode: "", ...values });
   assert.equal(restored.hadAttachment, true);
   const invalid = readDocumentDraft(JSON.stringify({ values: { ...values, department: "OFF", job: "CUR", criterion: "W1", level: "XX", effectiveDate: "2030-02-30" } }), catalog);
   assert.equal(invalid.values.job, undefined);
   assert.equal(invalid.values.criterion, undefined);
   assert.equal(invalid.values.level, undefined);
   assert.equal(invalid.values.effectiveDate, undefined);
+});
+
+test("a new document may keep its old code instead of the generated one", () => {
+  const manual = { ...values, codeMode: "manual", customCode: "  EDU-CUR-M.D.-SP-001 " };
+  assert.equal(previewDocumentCode(manual, catalog), "EDU-CUR-M.D.-SP-001", "spaces are trimmed");
+  assert.equal(previewDocumentCode({ ...manual, customCode: "" }, catalog), null, "an empty custom code gives no code");
+  assert.equal(previewDocumentCode({ ...manual, title: "" }, catalog), null, "title and date are still required");
+  assert.equal(previewDocumentCode({ ...manual, documentMode: "revision" }, catalog),
+    "MED-CUR-WFME1-SP_ระเบียบปฏิบัติระบบเอกสารคุณภาพ_2569-10-26", "a new revision always uses the generated code");
+});
+
+test("custom codes are validated like file names", () => {
+  assert.equal(normalizeManualCode("  A   B	C "), "A B C");
+  assert.equal(normalizeManualCode(42), "");
+  assert.equal(manualCodeError("EDU-CUR-M.D.-SP-001"), null);
+  assert.match(manualCodeError(""), /กรุณาระบุ/);
+  assert.match(manualCodeError("A".repeat(MANUAL_CODE_MAX + 1)), /ไม่เกิน/);
+  for (const bad of ["A/B", String.raw`A\B`, "A:B", "A*B", "A?B", 'A"B', "A<B", "A>B", "A|B"]) assert.ok(manualCodeError(bad), bad);
+  assert.ok(manualCodeError(".hidden"));
+  assert.ok(manualCodeError("end."));
+});
+
+test("drafts keep the custom-code mode only for new documents", () => {
+  const draft = mode => readDocumentDraft(JSON.stringify({ values: { ...values, documentMode: mode, codeMode: "manual", customCode: "OLD-001" } }), catalog).values;
+  assert.equal(draft("new").codeMode, "manual");
+  assert.equal(draft("new").customCode, "OLD-001");
+  assert.equal(draft("revision").codeMode, "auto");
+  assert.equal(readDocumentDraft("not json", catalog), null);
+  assert.equal(readDocumentDraft(JSON.stringify({ nope: 1 }), catalog), null);
 });

@@ -1,0 +1,140 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <title>ปิดปรับปรุงระบบ · e-SMART QA</title>
+  <!-- Self-contained on purpose: served by IIS while the Next.js app is down. -->
+  <style>
+    :root {
+      --primary: #32745b;
+      --green-dark: #204d3c;
+      --mint: #edf5ef;
+      --text: #243e34;
+      --muted: #5f6e64;
+      --border: #e1e8dc;
+      --page: #f3f6f1;
+      --sidebar: #17392d;
+      --warn-bg: #fdf0dc;
+      --warn-text: #8a5a12;
+    }
+    * { box-sizing: border-box; }
+    html, body { height: 100%; margin: 0; }
+    body {
+      display: grid;
+      place-items: center;
+      padding: 24px 16px;
+      background: var(--page);
+      color: var(--text);
+      font-family: "Kanit", "Sarabun", "Leelawadee UI", "Tahoma", system-ui, sans-serif;
+      line-height: 1.7;
+    }
+    main {
+      width: 100%;
+      max-width: 520px;
+      overflow: hidden;
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      background: #ffffff;
+      box-shadow: 0 12px 40px rgba(23, 57, 45, 0.08);
+    }
+    header {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      padding: 20px 24px;
+      background: var(--sidebar);
+      color: #ffffff;
+    }
+    header img { width: 48px; height: 48px; border-radius: 50%; background: #ffffff; }
+    header p { margin: 0; }
+    .brand { font-size: 18px; font-weight: 600; letter-spacing: 0.01em; }
+    .faculty { font-size: 13px; color: #c9ddd1; }
+    section { padding: 28px 24px 24px; }
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 2px 12px;
+      border-radius: 999px;
+      background: var(--warn-bg);
+      color: var(--warn-text);
+      font-size: 13px;
+      font-weight: 500;
+    }
+    .badge::before {
+      content: "";
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: currentColor;
+      animation: pulse 1.6s ease-in-out infinite;
+    }
+    h1 { margin: 14px 0 6px; color: var(--green-dark); font-size: 24px; line-height: 1.35; }
+    .lead { margin: 0 0 18px; }
+    .note {
+      margin: 0;
+      padding: 14px 16px;
+      border-radius: 10px;
+      background: var(--mint);
+      font-size: 14px;
+    }
+    .note strong { color: var(--green-dark); }
+    footer {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 0 24px 24px;
+      color: var(--muted);
+      font-size: 13px;
+    }
+    button {
+      min-height: 40px;
+      padding: 0 18px;
+      border: 0;
+      border-radius: 10px;
+      background: var(--primary);
+      color: #ffffff;
+      font: inherit;
+      font-size: 14px;
+      cursor: pointer;
+    }
+    button:hover { background: #245e47; }
+    button:focus-visible { outline: 2px solid #f2c46d; outline-offset: 2px; }
+    @keyframes pulse { 50% { opacity: 0.35; } }
+    @media (prefers-reduced-motion: reduce) { .badge::before { animation: none; } }
+  </style>
+</head>
+<body>
+  <main>
+    <header>
+      <img src="./maintenance-logo.png" alt="" width="48" height="48">
+      <div>
+        <p class="brand">e-SMART QA</p>
+        <p class="faculty">ระบบบริหารเอกสารประกันคุณภาพ</p>
+      </div>
+    </header>
+    <section>
+      <span class="badge">กำลังปรับปรุงระบบ</span>
+      <h1>ระบบปิดปรับปรุงชั่วคราว</h1>
+      <p class="lead">ขออภัยในความไม่สะดวก ขณะนี้ทีมผู้ดูแลกำลังปรับปรุงระบบเพื่อให้ใช้งานได้ดียิ่งขึ้น ข้อมูลและเอกสารทั้งหมดยังปลอดภัยและไม่สูญหาย</p>
+      <p class="note"><strong>กรุณากลับมาใช้งานอีกครั้งภายหลัง</strong><br>หน้านี้จะตรวจสอบสถานะให้อัตโนมัติทุก 1 นาที เมื่อระบบพร้อมจะกลับเข้าสู่หน้าหลักเอง</p>
+    </section>
+    <footer>
+      <span id="checked" aria-live="polite">ตรวจสอบล่าสุด: —</span>
+      <button type="button" onclick="location.reload()">ลองอีกครั้ง</button>
+    </footer>
+  </main>
+  <script>
+    (function () {
+      var label = document.getElementById("checked");
+      var time = new Date().toLocaleTimeString("th-TH", { hour: "2-digit", minute: "2-digit" });
+      label.textContent = "ตรวจสอบล่าสุด: " + time + " น.";
+      setTimeout(function () { location.reload(); }, 60000);
+    })();
+  </script>
+</body>
+</html>

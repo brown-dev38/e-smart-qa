@@ -5,8 +5,22 @@ import { prisma } from "./prisma";
 import { getWorkFlow } from "./department-workflow";
 import type { WorkDocumentScope, WorkDocumentResult } from "@/types/academic";
 import type { SaveResult } from "@/types/master-data";
+import { isPlainFileName, resolveStoragePath, storageDirectory, storagePath } from "./storage";
 
-const uploadDirectory = path.join(process.cwd(), "public", "uploads", "work-documents");
+/** Disk path of a work document: the storage folder, or public/uploads for rows saved before it existed. */
+export function workDocumentFilePath(value: string): string {
+  const legacy = "/uploads/work-documents/";
+  if (typeof value === "string" && value.startsWith(legacy)) {
+    const name = value.slice(legacy.length);
+    if (!isPlainFileName(name)) throw new Error("เส้นทางไฟล์ไม่ถูกต้อง");
+    return path.join(/* turbopackIgnore: true */ process.cwd(), "public", "uploads", "work-documents", name);
+  }
+  return resolveStoragePath("work-documents", value);
+}
+
+export function workDocumentFileUrl(id: bigint | string) {
+  return `/api/work-documents/${id}/file`;
+}
 class InputError extends Error {}
 function id(value: unknown) {
   if (typeof value !== "number" || !Number.isSafeInteger(value) || value <= 0 || value > 4_294_967_295) throw new InputError("กรุณาเลือกข้อมูลให้ครบถ้วน");
@@ -20,10 +34,12 @@ export async function resolveWorkScope(scope: WorkDocumentScope) {
     prisma.docs_programs.findUnique({ where: { code: scope.programCode }, include: { framework: true } }),
     prisma.docs_departments.findUnique({ where: { code: scope.departmentCode } }),
   ]);
-  // The department's own job wins over a shared job (no department) with the same code.
-  const job = department ? (await prisma.docs_sub_departments.findFirst({ where: { code: scope.subDepartmentCode, department_id: department.id } })
+  // The department's own job (only when it has sub-departments) wins over a shared job with the same code;
+  // a shared job (no department) works under any department, as listed by buildDepartmentDocumentCatalog.
+  const job = department ? ((department.has_sub_department
+    ? await prisma.docs_sub_departments.findFirst({ where: { code: scope.subDepartmentCode, department_id: department.id } }) : null)
     ?? await prisma.docs_sub_departments.findFirst({ where: { code: scope.subDepartmentCode, department_id: null } })) : null;
-  if (!program?.is_active || !program.framework.is_active || !job?.is_active || !department?.is_active || !department.has_sub_department) throw new InputError("หลักสูตรหรือประเภทงานถูกปิดใช้งานหรือไม่พบข้อมูล");
+  if (!program?.is_active || !program.framework.is_active || !job?.is_active || !department?.is_active) throw new InputError("หลักสูตรหรือประเภทงานถูกปิดใช้งานหรือไม่พบข้อมูล");
   const workflow = getWorkFlow(job.document_workflow, program.framework.code);
   if (!workflow || workflow.types.length === 0) throw new InputError("ประเภทงานนี้ยังไม่มีรูปแบบเอกสารที่รองรับ");
 
@@ -66,7 +82,7 @@ export async function listWorkDocuments(scope: WorkDocumentScope, userId: string
     const rows = await prisma.docs_work_documents.findMany({ where, orderBy: [{ created_at: "desc" }, { id: "desc" }] });
     return { ok: true, documents: rows.map((row) => ({
       id: String(row.id), documentType: row.document_type, title: row.title,
-      fileName: row.file_name, filePath: row.file_path, fileSize: String(row.file_size_bytes),
+      fileName: row.file_name, fileUrl: workDocumentFileUrl(row.id), fileSize: String(row.file_size_bytes),
       createdAt: row.created_at.toISOString(), canDelete: isAdmin || row.created_by === userId,
     })) };
   } catch (error) { return errorResult(error); }
@@ -91,12 +107,13 @@ export async function saveWorkDocument(formData: FormData, userId: string): Prom
     if (file.size > 20 * 1024 * 1024) throw new InputError("ไฟล์ต้องมีขนาดไม่เกิน 20 MB");
     const extension = path.extname(file.name).toLowerCase();
     if (![".pdf", ".doc", ".docx", ".xls", ".xlsx"].includes(extension)) throw new InputError("รองรับไฟล์ PDF, Word และ Excel");
+    const uploadDirectory = storageDirectory("work-documents");
     await mkdir(uploadDirectory, { recursive: true });
     const filename = `${randomUUID()}${extension}`;
     storedFile = path.join(uploadDirectory, filename);
     await writeFile(storedFile, Buffer.from(await file.arrayBuffer()));
     await prisma.docs_work_documents.create({ data: {
-      ...where, document_type: type.code, title, file_path: `/uploads/work-documents/${filename}`,
+      ...where, document_type: type.code, title, file_path: storagePath("work-documents", filename),
       file_name: path.basename(file.name).slice(0, 255), file_size_bytes: BigInt(file.size), created_by: userId,
     } });
     return { ok: true };
@@ -112,8 +129,9 @@ export async function deleteWorkDocument(rawId: string, userId: string, isAdmin:
     const document = await prisma.docs_work_documents.findFirst({ where: { id: BigInt(rawId), ...(isAdmin ? {} : { created_by: userId }) } });
     if (!document) throw new InputError("ไม่พบเอกสาร หรือคุณไม่มีสิทธิ์ลบรายการนี้");
     await prisma.docs_work_documents.delete({ where: { id: document.id } });
-    const file = path.resolve(uploadDirectory, path.basename(document.file_path));
-    if (path.dirname(file) === uploadDirectory) await unlink(file).catch(() => undefined);
+    let file: string | null = null;
+    try { file = workDocumentFilePath(document.file_path); } catch { file = null; }
+    if (file) await unlink(file).catch(() => undefined);
     return { ok: true };
   } catch (error) { return errorResult(error); }
 }

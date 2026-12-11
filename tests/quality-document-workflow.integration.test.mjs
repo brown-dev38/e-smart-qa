@@ -27,6 +27,7 @@ test("quality document approval, revision history, permissions and concurrent re
   const { saveDirectoryUser } = await import("../lib/user-directory.ts");
   const { qualityToday } = await import("../lib/quality-document-publication.ts");
   const { updateQualityRegistry, withdrawQualityDocument } = await import("../lib/quality-document-registry.ts");
+  const { buddhistDate } = await import("../lib/quality-document-code.ts");
   const marker = "QA" + crypto.randomUUID().replaceAll("-", "").slice(0, 14).toUpperCase();
   let department, framework, program, level, criterion, createdSpLevel;
   const roles = [], users = [], files = new Set();
@@ -43,57 +44,50 @@ test("quality document approval, revision history, permissions and concurrent re
     program = await prisma.docs_programs.create({ data: { code: marker, name_th: marker, framework_id: framework.id } });
     level = await prisma.docs_document_levels.create({ data: { code: marker.slice(0, 10), name_th: marker } });
     criterion = await prisma.docs_qa_criteria.create({ data: { code: "W1.1.1", section_number: "1.1.1", framework_id: framework.id, title_th: marker } });
-    function createForm(sequence) {
+    const today = qualityToday();
+    // New documents (quality-document-number): title + approval date + file; the code comes from the chosen parts.
+    function newDocumentForm(title, extra = {}) {
       const form = new FormData();
-      for (const [key, value] of Object.entries({ department: marker, program: marker, level: level.code, criterion: criterion.code, title: "เรื่องแรก", description: "ทดสอบ" })) form.set(key, value);
-      if (sequence !== undefined) form.set("sequence", sequence);
+      const fields = { department: marker, level: level.code, criterion: `${framework.code}::${criterion.code}`, title, description: "ทดสอบ", effectiveDate: today, ...extra };
+      for (const [key, value] of Object.entries(fields)) if (value !== undefined) form.set(key, value);
+      form.set("file", new File([`%PDF-1.4\n${title}\n%%EOF`], "new.pdf", { type: "application/pdf" }));
       return form;
     }
-    const missingCriterion = createForm();
-    missingCriterion.delete("criterion");
-    assert.equal((await saveQualityDocument(missingCriterion, author)).ok, false, "other levels still require a criterion");
-    let spLevel = await prisma.docs_document_levels.findUnique({ where: { code: "SP" } });
-    if (!spLevel) {
-      createdSpLevel = await prisma.docs_document_levels.create({ data: { code: "SP", name_th: "ระเบียบปฏิบัติ" } });
-      spLevel = createdSpLevel;
+    const created = ok(await saveQualityDocument(newDocumentForm(`${marker} ใหม่`), author));
+    assert.equal(created.status, "PUBLISHED", "an approval date of today publishes at once");
+    assert.equal(created.documentCode, `${marker}-${marker}1.1.1-${level.code}_${marker} ใหม่_${buddhistDate(today)}`);
+    const duplicate = await saveQualityDocument(newDocumentForm(`${marker} ใหม่`), outsider);
+    assert.equal(duplicate.ok, false, "titles are unique across the system");
+    assert.equal(duplicate.field, "title");
+    const noCriterion = ok(await saveQualityDocument(newDocumentForm(`${marker} ไม่มีเกณฑ์`, { criterion: undefined }), author));
+    assert.equal(noCriterion.documentCode, `${marker}-${level.code}_${marker} ไม่มีเกณฑ์_${buddhistDate(today)}`, "empty parts are skipped");
+    assert.equal((await saveQualityDocument(newDocumentForm(`${marker} เกณฑ์ผิด`, { criterion: "INVALID" }), author)).ok, false);
+    assert.equal((await saveQualityDocument(newDocumentForm(`${marker}/ทับ`), author)).ok, false, "titles must be valid file names");
+    const race = await Promise.all([1, 2].map(() => saveQualityDocument(newDocumentForm(`${marker} พร้อมกัน`), author)));
+    assert.equal(race.filter(result => result.ok).length, 1, "two simultaneous saves cannot both take one title");
+    const future = ok(await saveQualityDocument(newDocumentForm(`${marker} อนาคต`, { effectiveDate: qualityToday(new Date(Date.now() + 5 * 86400000)) }), author));
+    assert.equal(future.status, "DRAFT", "a future approval date waits as รออนุมัติ");
+    for (const result of [created, noCriterion, future, ...race.filter(item => item.ok)]) {
+      for (const revision of await prisma.docs_qa_document_revisions.findMany({ where: { document_id: BigInt(result.documentId) } })) if (revision.file_path) files.add(revision.file_path);
     }
-    assert.equal(spLevel.is_active, true, "SP must be active for the SP creation regression test");
-    const spForm = () => {
-      const form = createForm();
-      form.set("level", "SP");
-      form.delete("criterion");
-      return form;
-    };
-    const spSaved = ok(await saveQualityDocument(spForm(), author));
-    assert.equal(spSaved.documentCode, `${marker}-${marker}-SP-001`, "SP code has no criterion segment");
-    const spDocument = await prisma.docs_qa_documents.findUniqueOrThrow({ where: { id: BigInt(spSaved.documentId) } });
-    assert.equal(spDocument.criterion_id, null, "SP saves without a criterion relation");
-    const staleSpForm = spForm();
-    staleSpForm.set("criterion", "INVALID-OLD-SELECTION");
-    const spConcurrent = await Promise.all([
-      saveQualityDocument(staleSpForm, author),
-      saveQualityDocument(spForm(), author),
-    ]);
-    spConcurrent.forEach(ok);
-    assert.deepEqual(spConcurrent.map(result => result.documentCode.slice(-3)).sort(), ["002", "003"], "SP sequence remains unique without a criterion");
-    const listedSp = (await listQualityDocuments({ departmentCode: marker }, { id: author, admin: true })).find(item => item.id === spSaved.documentId);
-    assert.ok(listedSp, "SP document is returned by the document list");
-    assert.equal(listedSp.criterion_code, null);
-    assert.equal(listedSp.criterion_title, null);
-    assert.equal(listedSp.framework_code, framework.code, "framework comes from the program when no criterion exists");
-    assert.equal((await qualityWorkflowDetail(spSaved.documentId, author)).revisions[0].status, "DRAFT");
-    const saved = ok(await saveQualityDocument(createForm(), author));
-    assert.ok(saved.documentCode.endsWith("-001"), "sequence starts at 001 without a client value");
-    const forged = ok(await saveQualityDocument(createForm("999"), author));
-    assert.ok(forged.documentCode.endsWith("-002"), "server ignores client-supplied sequence");
-    const simultaneous = await Promise.all([
-      saveQualityDocument(createForm("001"), author),
-      saveQualityDocument(createForm("invalid"), author),
-    ]);
-    simultaneous.forEach(ok);
-    assert.deepEqual(simultaneous.map(r => r.documentCode.slice(-3)).sort(), ["003", "004"], "concurrent creates allocate distinct sequential codes");
+
+    // The approval workflow below starts from an unapproved draft with no file: the state documents had
+    // before dated creation. Build that state directly, numbered -001, -002, ... per document.
+    let nextSequence = 1;
+    async function createDraft(owner, title = "เรื่องแรก") {
+      const sequence = String(nextSequence++).padStart(3, "0");
+      const row = await prisma.docs_qa_documents.create({ data: {
+        document_code: `${marker}-${sequence}`, sequence_no: sequence, title: `${title} ${marker}-${sequence}`, description: "ทดสอบ",
+        department_id: department.id, program_id: program.id, document_level_id: level.id, criterion_id: criterion.id,
+        current_version: null, status: "DRAFT", created_by: owner,
+        revisions: { create: { version_label: "DRAFT", status: "DRAFT", open_slot: 1, title: `${title} ${marker}-${sequence}`, description: "ทดสอบ", uploaded_by: owner,
+          events: { create: { action: "CREATE", actor_id: owner, actor_name: owner } } } },
+      } });
+      return { ok: true, documentId: String(row.id), documentCode: row.document_code };
+    }
+    const saved = await createDraft(author);
+    await createDraft(author); await createDraft(author); await createDraft(author);
     const doc = await prisma.docs_qa_documents.findUniqueOrThrow({ where: { document_code: saved.documentCode } });
-    assert.equal(saved.documentId, String(doc.id), "create result can open the new document directly");
     const documentId = String(doc.id);
     let detail = await qualityWorkflowDetail(documentId, author);
     let draft = detail.revisions[0];
@@ -111,7 +105,9 @@ test("quality document approval, revision history, permissions and concurrent re
     await assert.rejects(qualityApprovalQueue(outsider));
     await assert.rejects(qualityWorkflowDetail(documentId, disabled));
     const publicList = await listQualityDocuments({ departmentCode: marker }, { id: outsider, admin: false });
-    assert.equal(publicList.length, 0, "other users cannot see drafts");
+    assert.ok(publicList.every(item => item.status === "PUBLISHED"), "other users cannot see drafts");
+    assert.ok(!publicList.some(item => item.id === documentId || item.id === future.documentId), "neither unapproved nor waiting documents");
+    assert.equal(publicList.length, 3, "only the three published documents");
 
     async function edit(r, actor = author, name = "first.pdf", note = "", title = "เรื่องแรกฉบับแก้ไข") {
       const form = new FormData();
@@ -290,11 +286,7 @@ test("quality document approval, revision history, permissions and concurrent re
     assert.throws(() => workflowId("18446744073709551616"));
     await prisma.docs_qa_documents.update({ where: { id: doc.id }, data: { approved_revision_no: 999 } });
     assert.equal((await createQualityRevision(documentId, author)).ok, false);
-    await prisma.docs_qa_documents.update({ where: { id: doc.id }, data: { sequence_no: "999" } });
-    const exhausted = await saveQualityDocument(createForm(), author);
-    assert.equal(exhausted.ok, false);
-    assert.match(exhausted.error, /ครบ 999/);
-    await prisma.docs_qa_documents.update({ where: { id: doc.id }, data: { approved_revision_no: 1, sequence_no: "001" } });
+    await prisma.docs_qa_documents.update({ where: { id: doc.id }, data: { approved_revision_no: 1 } });
 
     await assert.rejects(listQualityDeletion(false, marker, outsider));
     await assert.rejects(listAuditLog({}, outsider));
@@ -335,10 +327,9 @@ test("quality document approval, revision history, permissions and concurrent re
     assert.equal(deleteHistory.total, 1);
     assert.equal(deleteHistory.items[0].details.reason, deletionCommand.reason);
     assert.equal(deleteHistory.items[0].actorId, reviewer);
-    // Deleting the highest allocated document must not allow its code to be reused.
     const last = (await listQualityDeletion(false, marker, reviewer)).find(row => row.code.endsWith("-004"));
-    ok(await deleteQualityDocument({ id: last.id, token: last.token, confirmationCode: last.code, reason: "ทดสอบรักษาลำดับ" }, reviewer));
-    assert.ok(ok(await saveQualityDocument(createForm(), outsider)).documentCode.endsWith("-005"));
+    ok(await deleteQualityDocument({ id: last.id, token: last.token, confirmationCode: last.code, reason: "ทดสอบลบเอกสาร" }, reviewer));
+    ok(await createDraft(outsider));
     const ownerInbox = await qualityReviewInbox(outsider);
     assert.equal(ownerInbox.length, 1, "non-admin inbox contains only the user's own document");
     assert.equal(ownerInbox[0].phase, "DRAFT");
@@ -346,7 +337,7 @@ test("quality document approval, revision history, permissions and concurrent re
     assert.ok(!(await qualityReviewInbox(reviewer)).some(row => row.id === documentId), "deleted documents do not appear in the review inbox");
 
     // A single request must save the displayed fields and submit their exact snapshot.
-    const combined = ok(await saveQualityDocument(createForm(), author));
+    const combined = await createDraft(author);
     const combinedId = combined.documentId;
     let combinedDraft = (await qualityWorkflowDetail(combinedId, author)).revisions[0];
     function sendForm(revision, title, note = "จัดทำครั้งแรก", fileName) {
@@ -528,6 +519,8 @@ test("quality document approval, revision history, permissions and concurrent re
       for (const submission of submissions) files.add(submission.file_path);
       const revisions = await prisma.docs_qa_document_revisions.findMany({ where: { document: { department_id: department.id } } });
       for (const revision of revisions) if (revision.file_path) files.add(revision.file_path);
+      // Delete children explicitly instead of relying on the cascade in one large statement.
+      await prisma.docs_qa_submissions.deleteMany({ where: { revision: { document: { department_id: department.id } } } });
       await prisma.docs_qa_documents.deleteMany({ where: { department_id: department.id } });
     }
     for (const file of files) await unlink(qualityFilePath(file)).catch(() => undefined);

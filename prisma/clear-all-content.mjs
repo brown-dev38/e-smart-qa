@@ -4,6 +4,8 @@ import { PrismaMariaDb } from "@prisma/adapter-mariadb";
 import { rm } from "node:fs/promises";
 import path from "node:path";
 
+const storageRoot = process.env.STORAGE_ROOT?.trim() ? path.resolve(process.env.STORAGE_ROOT.trim()) : path.join(process.cwd(), "storage");
+
 /**
  * ล้างข้อมูลเอกสาร + master data ทั้งหมดในระบบ (เก็บเฉพาะบัญชีผู้ใช้/บทบาท/หน่วยงานผู้ใช้)
  *
@@ -82,7 +84,9 @@ async function main() {
 
   // ลบไฟล์เอกสารจริง (ปลอดภัย: ลบเฉพาะ directory ที่ระบบเป็นเจ้าของ)
   const paths = [
-    path.join(process.cwd(), "storage", "qa-documents"),
+    // STORAGE_ROOT matches lib/storage.ts (production keeps files outside the code).
+    path.join(storageRoot, "qa-documents"),
+    path.join(storageRoot, "work-documents"),
     path.join(process.cwd(), "public", "uploads", "qa-documents"),
     path.join(process.cwd(), "public", "uploads", "work-documents"),
   ];

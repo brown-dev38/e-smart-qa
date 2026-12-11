@@ -24,11 +24,11 @@ test("dated document and version uploads preserve complete files through HTTP up
     program = await prisma.docs_programs.create({ data: { code: marker, name_th: marker, framework_id: framework.id } });
     const cookie = `next-auth.session-token=${await encode({ secret: process.env.NEXTAUTH_SECRET, token: { uid: String(user.id), sub: String(user.id), role: "admin" }, maxAge: 180 })}`;
     const warm = await fetch(base, { headers: { cookie } }); assert.equal(warm.status, 200); await warm.arrayBuffer();
-    const manifest = JSON.parse(await readFile(".next/dev/server/server-reference-manifest.json", "utf8"));
+    const manifest = JSON.parse(await readFile(process.env.NEXT_TEST_MANIFEST || ".next/dev/server/server-reference-manifest.json", "utf8"));
     const actionId = Object.entries(manifest.node).find(([, value]) => value.exportedName === "saveQualityDocumentAction")?.[0]; assert.ok(actionId);
-    async function save(bytes, documentId) {
+    async function save(bytes, documentId, title = marker) {
       const form = new FormData();
-      for (const [key, entry] of Object.entries({ department: marker, program: marker, level: "SP", title: marker, effectiveDate: documentId ? future : today })) form.set(key, entry);
+      for (const [key, entry] of Object.entries({ department: marker, program: marker, level: "SP", title, effectiveDate: documentId ? future : today })) form.set(key, entry);
       if (documentId) form.set("documentId", documentId);
       if (bytes) form.set("file", new File([bytes], "upload.pdf", { type: "application/pdf" }));
       const response = await fetch(base, { method: "POST", headers: { cookie, Origin: base.origin, "Next-Action": actionId }, body: await encodeReply([form]), signal: AbortSignal.timeout(45_000) });
@@ -42,7 +42,8 @@ test("dated document and version uploads preserve complete files through HTTP up
     const hash = value => createHash("sha256").update(value).digest("hex");
     for (const size of [11 * 1024 * 1024, 20 * 1024 * 1024]) {
       const bytes = Buffer.alloc(size, 0x41); bytes.write("%PDF-1.4\n");
-      const saved = await save(bytes); assert.equal(saved.ok, true, saved.error); assert.equal(saved.status, "PUBLISHED");
+      // Titles are unique, so each new document gets its own.
+      const saved = await save(bytes, undefined, `${marker}-${size}`); assert.equal(saved.ok, true, saved.error); assert.equal(saved.status, "PUBLISHED");
       const revision = await prisma.docs_qa_document_revisions.findFirstOrThrow({ where: { document_id: BigInt(saved.documentId) } });
       assert.equal(revision.file_size_bytes, BigInt(size)); assert.equal(hash(await readFile(path.join(process.cwd(), revision.file_path))), hash(bytes));
       existing = saved;
@@ -51,7 +52,7 @@ test("dated document and version uploads preserve complete files through HTTP up
     const oversized = await save(Buffer.alloc(20 * 1024 * 1024 + 1)); assert.equal(oversized.ok, false); assert.match(oversized.error, /20 MB/);
     assert.equal(await prisma.docs_qa_documents.count({ where: { department_id: department.id } }), before);
     const nextBytes = Buffer.alloc(20 * 1024 * 1024, 0x42); nextBytes.write("%PDF-1.4\n");
-    const next = await save(nextBytes, existing.documentId); assert.equal(next.ok, true, next.error); assert.equal(next.status, "DRAFT");
+    const next = await save(nextBytes, existing.documentId, `${marker}-${20 * 1024 * 1024}`); assert.equal(next.ok, true, next.error); assert.equal(next.status, "DRAFT");
     const draft = await prisma.docs_qa_document_revisions.findFirstOrThrow({ where: { document_id: BigInt(existing.documentId), status: "DRAFT" } });
     assert.equal(draft.auto_publish, true); assert.equal(draft.file_size_bytes, BigInt(nextBytes.length));
     assert.equal(hash(await readFile(path.join(process.cwd(), draft.file_path))), hash(nextBytes));

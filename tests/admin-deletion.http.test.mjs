@@ -49,7 +49,7 @@ test("admin deletion actions enforce permissions, revoke deleted accounts and re
     const warm = await fetch(base, { headers: { cookie: cookies.admin }, signal: AbortSignal.timeout(45_000) });
     assert.equal(warm.status, 200);
     assert.ok((await warm.text()).includes("departmentDocumentCatalog"));
-    const manifest = JSON.parse(await readFile(".next/dev/server/server-reference-manifest.json", "utf8"));
+    const manifest = JSON.parse(await readFile(process.env.NEXT_TEST_MANIFEST || ".next/dev/server/server-reference-manifest.json", "utf8"));
     const actions = new Map(Object.entries(manifest.node).map(([id, value]) => [value.exportedName, id]));
     async function action(name, args, actor = "admin") {
       assert.ok(actions.has(name), `Missing server action ${name}`);

@@ -66,7 +66,9 @@ export async function correctQualityRevision(form: FormData, userId: string) {
       if (revision.lock_version !== lockVersion) throw new ActionError("ข้อมูลมีการเปลี่ยนแปลงแล้ว กรุณาโหลดรายละเอียดใหม่");
       if (revision.status !== "DRAFT" && revision.status !== "APPROVED") throw new ActionError("แก้ไขได้เฉพาะฉบับร่างหรือฉบับอนุมัติที่ยังไม่ยกเลิกใช้ ระหว่างรอตรวจต้องส่งกลับแก้ไขก่อน");
       const previousDate = revision.effective_date?.toISOString().slice(0, 10) ?? "";
-      const dateChanged = effectiveDateInput !== previousDate;
+      // An empty or missing date keeps the current one (as the form says), like a missing level or criterion.
+      // A correction never removes an approval date: an approved revision without one would be invalid.
+      const dateChanged = effectiveDateInput !== "" && effectiveDateInput !== previousDate;
       const nextLevelId = hasLevel ? (nextLevelIdInput ?? null) : document.document_level_id;
       const nextCriterionId = hasCriterion ? (nextCriterionIdInput ?? null) : document.criterion_id;
       const levelChanged = hasLevel && nextLevelId !== document.document_level_id;
@@ -122,7 +124,7 @@ export async function correctQualityRevision(form: FormData, userId: string) {
           ...(criterionChanged ? { criterion_id: document.criterion_id, criterion_label: prevCriterionLabel } : {}),
           file_path: snapshot?.file_path ?? null, file_name: revision.file_name, file_sha256: snapshot?.file_sha256 ?? null },
         after: { title, description: revision.description,
-          effective_date: effectiveDateInput || null,
+          effective_date: dateChanged ? effectiveDateInput : previousDate || null,
           ...(levelChanged ? { level_id: nextLevelId, level_label: nextLevelLabel } : {}),
           ...(criterionChanged ? { criterion_id: nextCriterionId, criterion_label: nextCriterionLabel } : {}),
           file_path: nextPath,

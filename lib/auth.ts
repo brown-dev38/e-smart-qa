@@ -4,6 +4,11 @@ import CredentialsProvider from "next-auth/providers/credentials";
 import bcrypt from "bcrypt";
 import { prisma } from "@/lib/prisma";
 import { writeAudit } from "./audit-log";
+import { clientAddress, LOGIN_LOCKED, loginRateLimiter } from "./login-rate-limit";
+
+// Compared against when the account does not exist, so a wrong username takes as long as a
+// wrong password and response time does not reveal which usernames exist. Hash of random bytes.
+const DUMMY_HASH = "$2b$10$fZJ1B72Iczicw6llgrfpp.cX8M03rwPRLrhjDVxAbbHVz0aldlu7q";
 
 async function authHistory(id: string, name: string, action: "LOGIN" | "LOGOUT", failed = false) {
   try {
@@ -16,7 +21,8 @@ async function authHistory(id: string, name: string, action: "LOGIN" | "LOGOUT",
 }
 
 export const authOptions: NextAuthOptions = {
-  session: { strategy: "jwt" },
+  // A signed-in session lasts one working day instead of next-auth's 30-day default.
+  session: { strategy: "jwt", maxAge: 12 * 60 * 60 },
   pages: { signIn: "/login" },
   providers: [
     CredentialsProvider({
@@ -25,10 +31,13 @@ export const authOptions: NextAuthOptions = {
         username: { label: "ชื่อผู้ใช้หรืออีเมล", type: "text" },
         password: { label: "รหัสผ่าน", type: "password" },
       },
-      async authorize(credentials) {
+      async authorize(credentials, req) {
         const identifier = credentials?.username?.trim();
         const password = credentials?.password;
-        if (!identifier || !password) return null;
+        if (!identifier || !password || identifier.length > 255 || password.length > 1024) return null;
+        const address = clientAddress(req?.headers);
+        // Too many recent failures: refuse without checking the password. The form shows LOGIN_LOCKED.
+        if (loginRateLimiter.isLocked(identifier, address)) throw new Error(LOGIN_LOCKED);
 
         // Accept either the username or the account email as the login identifier.
         const user = await prisma.users.findFirst({
@@ -39,16 +48,20 @@ export const authOptions: NextAuthOptions = {
         });
 
         if (!user || !user.is_active || !user.password_hash) {
+          await bcrypt.compare(password, DUMMY_HASH);
+          loginRateLimiter.recordFailure(identifier, address);
           await authHistory(user ? String(user.id) : "", identifier, "LOGIN", true);
           return null;
         }
 
         const valid = await bcrypt.compare(password, user.password_hash);
         if (!valid) {
+          loginRateLimiter.recordFailure(identifier, address);
           await authHistory(String(user.id), user.username, "LOGIN", true);
           return null;
         }
 
+        loginRateLimiter.recordSuccess(identifier);
         return {
           id: String(user.id),
           name: user.username,

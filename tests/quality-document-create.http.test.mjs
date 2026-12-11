@@ -31,7 +31,7 @@ test("dated SP creation and revision replacement work through the running Server
     framework = await prisma.docs_accreditation_frameworks.create({ data: { code: marker, name_th: marker, prefix_char: "W" } });
     program = await prisma.docs_programs.create({ data: { code: marker, name_th: marker, framework_id: framework.id } });
     const warm = await fetch(base, { headers: { cookie: cookies.owner } }); assert.equal(warm.status, 200); await warm.arrayBuffer();
-    const manifest = JSON.parse(await readFile(".next/dev/server/server-reference-manifest.json", "utf8"));
+    const manifest = JSON.parse(await readFile(process.env.NEXT_TEST_MANIFEST || ".next/dev/server/server-reference-manifest.json", "utf8"));
     const actions = new Map(Object.entries(manifest.node).map(([id, action]) => [action.exportedName, id]));
     async function action(name, args, actor = "owner") {
       assert.ok(actions.has(name), name);
@@ -58,7 +58,8 @@ test("dated SP creation and revision replacement work through the running Server
     }
     const saved = await action("saveQualityDocumentAction", [form()]);
     assert.equal(saved.ok, true, saved.error); assert.equal(saved.status, "DRAFT");
-    assert.equal(saved.documentCode, `${marker}-${marker}-SP-001`);
+    // <หน่วยงาน>-<ระดับ>_<ชื่อ>_<วันที่อนุมัติ พ.ศ.>; no job or criterion was chosen, so those parts are skipped.
+    assert.equal(saved.documentCode, `${marker}-SP_${marker}_${Number(tomorrow.slice(0, 4)) + 543}${tomorrow.slice(4)}`);
     let row = await prisma.docs_qa_documents.findUniqueOrThrow({ where: { id: BigInt(saved.documentId) }, include: { revisions: true } });
     assert.equal(row.sub_department_id, null, "departments with jobs may save a document without selecting one");
     const first = row.revisions[0]; assert.equal(row.criterion_id, null); assert.equal(first.auto_publish, true);
@@ -85,15 +86,17 @@ test("dated SP creation and revision replacement work through the running Server
     assert.equal(detail.detail.currentVersion, "001"); assert.deepEqual(detail.detail.versions.map(version => version.state), ["EFFECTIVE", "SUPERSEDED"]);
     assert.equal(await prisma.docs_qa_submissions.count({ where: { revision: { document_id: row.id } } }), 0);
     assert.equal(await prisma.docs_qa_review_events.count({ where: { revision: { document_id: row.id }, action: { in: ["SUBMIT", "REVIEW", "APPROVE"] } } }), 0);
-    const withJob = form(); withJob.set("job", "QA");
+    const buddhistTomorrow = `${Number(tomorrow.slice(0, 4)) + 543}${tomorrow.slice(4)}`;
+    const withJob = form(); withJob.set("job", "QA"); withJob.set("title", `${marker} job`);
     const savedWithJob = await action("saveQualityDocumentAction", [withJob]);
     assert.equal(savedWithJob.ok, true, savedWithJob.error);
-    assert.equal(savedWithJob.documentCode, `${marker}-QA-${marker}-SP-001`);
+    assert.equal(savedWithJob.documentCode, `${marker}-QA-SP_${marker} job_${buddhistTomorrow}`, "the job sits between department and level");
     assert.equal((await prisma.docs_qa_documents.findUniqueOrThrow({ where: { id: BigInt(savedWithJob.documentId) } })).sub_department_id, job.id);
-    const withoutJob = form(); withoutJob.set("job", "");
-    const consecutive = await Promise.all([action("saveQualityDocumentAction", [withoutJob]), action("saveQualityDocumentAction", [form()])]);
-    for (const result of consecutive) assert.equal(result.ok, true, result.error);
-    assert.deepEqual(consecutive.map(result => result.documentCode).sort(), [`${marker}-${marker}-SP-002`, `${marker}-${marker}-SP-003`], "documents without a job have a separate sequence");
+    // Titles are unique system-wide: of two simultaneous saves with one new title, exactly one wins.
+    const same = () => { const value = form(); value.set("job", ""); value.set("title", `${marker} race`); return value; };
+    const race = await Promise.all([action("saveQualityDocumentAction", [same()]), action("saveQualityDocumentAction", [same()])]);
+    assert.equal(race.filter(result => result.ok).length, 1, JSON.stringify(race));
+    assert.equal(race.find(result => !result.ok).field, "title", "the loser is told to rename");
   } finally {
     if (department) {
       const documents = await prisma.docs_qa_documents.findMany({ where: { department_id: department.id }, include: { revisions: true } });

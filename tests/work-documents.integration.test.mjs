@@ -18,7 +18,7 @@ test("database scopes, document types, file lifecycle, and master data validatio
     return next(specifier, context);
   } });
   const { prisma } = await import("../lib/prisma.ts");
-  const { listWorkDocuments, saveWorkDocument, deleteWorkDocument, resolveWorkScope } = await import("../lib/work-documents.ts");
+  const { listWorkDocuments, saveWorkDocument, deleteWorkDocument, resolveWorkScope, workDocumentFilePath } = await import("../lib/work-documents.ts");
   const { saveAcademicRecord } = await import("../lib/academic-data.ts");
   const { saveMasterRecord } = await import("../lib/master-data.ts");
   const { seedDepartmentData } = await import("../prisma/seed-department-data.mjs");
@@ -32,7 +32,7 @@ test("database scopes, document types, file lifecycle, and master data validatio
     const studyYear = await prisma.docs_study_years.findUniqueOrThrow({ where: { year: 1 } });
     const version = await prisma.docs_curriculum_versions.findUniqueOrThrow({ where: { program_id_year: { program_id: md.id, year: 2565 } } });
     const jobs = {};
-    for (const workflow of ["QAS", "CUR", "TCH", "ASM", "ADM", "STU"]) jobs[workflow] = (await prisma.docs_sub_departments.findFirstOrThrow({ where: { document_workflow: workflow, department: { code: "EDU" } } })).code;
+    for (const workflow of ["QAS", "CUR", "TCH", "ASM", "ADM", "STU"]) jobs[workflow] = (await prisma.docs_sub_departments.findFirstOrThrow({ where: { document_workflow: workflow, OR: [{ department: { code: "EDU" } }, { department_id: null }] } })).code;
     const base = { departmentCode: "EDU", programCode: "M.D.", subDepartmentCode: jobs.QAS, academicYearId: year.id };
     const course = await prisma.docs_courses.create({ data: { program_id: md.id, code: marker.slice(0, 30), name_th: marker } });
     courseId = course.id;
@@ -61,7 +61,7 @@ test("database scopes, document types, file lifecycle, and master data validatio
       assert.ok(listed.documents.some((document) => document.title === marker && document.documentType === type));
     }
     assert.equal((await saveWorkDocument(createForm(base, "CAR"), marker)).ok, false);
-    const qaJob = await prisma.docs_sub_departments.findFirstOrThrow({ where: { code: jobs.QAS, department: { code: "EDU" } } });
+    const qaJob = await prisma.docs_sub_departments.findFirstOrThrow({ where: { code: jobs.QAS, OR: [{ department: { code: "EDU" } }, { department_id: null }] } });
     assert.equal((await saveMasterRecord("sub_departments", { ...qaJob, document_workflow: "CUR" })).ok, false);
     assert.equal((await saveWorkDocument(createForm({ ...base, programCode: "B.PMD." }, "APR"), marker)).ok, false);
     assert.equal((await saveWorkDocument(createForm(teaching, "TQF3", "invalid.exe"), marker)).ok, false);
@@ -75,19 +75,26 @@ test("database scopes, document types, file lifecycle, and master data validatio
     assert.equal(bpmdDocs.documents.filter((item) => item.title === marker).length, 1);
 
     const testDocument = mdDocs.documents.find((item) => item.title === marker);
+    assert.match(testDocument.fileUrl, /^\/api\/work-documents\/\d+\/file$/, "files are served through the authenticated route");
+    const stored = await prisma.docs_work_documents.findUnique({ where: { id: BigInt(testDocument.id) } });
+    assert.match(stored.file_path, /^storage\/work-documents\/[0-9a-f-]+\.\w+$/);
+    assert.equal(existsSync(workDocumentFilePath(stored.file_path)), true);
     assert.equal((await deleteWorkDocument(testDocument.id, "another-user", false)).ok, false);
     assert.equal((await deleteWorkDocument(testDocument.id, marker, false)).ok, true);
-    assert.equal(existsSync(path.join(root, "public", testDocument.filePath)), false);
+    assert.equal(existsSync(workDocumentFilePath(stored.file_path)), false);
     assert.equal((await saveAcademicRecord("courses", { id: course.id, program_id: bpmd.id, code: course.code, name_th: course.name_th, is_active: true })).ok, false);
     assert.equal((await saveAcademicRecord("academic_years", { year: 2026 })).ok, false);
     assert.equal((await saveAcademicRecord("course_offerings", { course_id: courseId, academic_year_id: year.id, semester_id: semester.id, study_year_id: studyYear.id })).ok, false);
     const versionsBefore = await prisma.docs_curriculum_versions.count();
+    const jobsBefore = new Set((await prisma.docs_sub_departments.findMany({ select: { id: true } })).map(row => row.id));
     await seedDepartmentData(prisma);
+    // The seed adds its default job types when the department has none; keep the database as it was.
+    await prisma.docs_sub_departments.deleteMany({ where: { id: { notIn: [...jobsBefore] } } });
     assert.equal(await prisma.docs_curriculum_versions.count(), versionsBefore);
   } finally {
     const documents = await prisma.docs_work_documents.findMany({ where: { created_by: marker } });
     for (const document of documents) {
-      await unlink(path.join(root, "public", "uploads", "work-documents", path.basename(document.file_path))).catch(() => undefined);
+      await unlink(workDocumentFilePath(document.file_path)).catch(() => undefined);
       await prisma.docs_work_documents.delete({ where: { id: document.id } });
     }
     if (offeringId) await prisma.docs_course_offerings.delete({ where: { id: offeringId } });

@@ -30,7 +30,8 @@ export type WorkDocumentScope = {
 };
 export type WorkDocument = {
   id: string; documentType: string; title: string; fileName: string;
-  filePath: string; fileSize: string; createdAt: string;
+  /** Authenticated download route, never a public path. */
+  fileUrl: string; fileSize: string; createdAt: string;
   canDelete: boolean;
 };
 export type WorkDocumentResult = { ok: true; documents: WorkDocument[] } | { ok: false; error: string };

@@ -4,9 +4,23 @@ import type { NextConfig } from "next";
 // Proxy must buffer the same complete body that Server Actions accept.
 const uploadRequestLimit = "25mb";
 
+// Sent on every response. HSTS is set by IIS, which terminates HTTPS (see deploy/iis/web.config).
+// The CSP limits framing, plugins, <base> and form targets; it leaves scripts and styles alone
+// because Next.js and antd inject inline ones.
+const securityHeaders = [
+  { key: "X-Frame-Options", value: "DENY" },
+  { key: "X-Content-Type-Options", value: "nosniff" },
+  { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
+  { key: "Permissions-Policy", value: "camera=(), microphone=(), geolocation=(), payment=(), usb=()" },
+  { key: "Content-Security-Policy", value: "frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'" },
+];
+
 const nextConfig: NextConfig = {
-  /* config options here */
-  allowedDevOrigins: ["10.51.216.165", "192.168.44.1"],
+  allowedDevOrigins: [],
+  poweredByHeader: false,
+  async headers() {
+    return [{ source: "/:path*", headers: securityHeaders }];
+  },
   experimental: {
     agentFeedback: true,
     proxyClientMaxBodySize: uploadRequestLimit,

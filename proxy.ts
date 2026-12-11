@@ -10,7 +10,7 @@ export async function proxy(request: NextRequest) {
   let filePath: string;
   try { filePath = decodeURIComponent(pathname).replaceAll("\\", "/").toLowerCase(); }
   catch { return new NextResponse("Not found", { status: 404 }); }
-  if (filePath === "/uploads/qa-documents" || filePath.startsWith("/uploads/qa-documents/")) {
+  if (/^\/uploads\/(?:qa|work)-documents(?:\/|$)/.test(filePath)) {
     return new NextResponse("Not found", { status: 404, headers: { "Cache-Control": "private, no-store" } });
   }
   if (pathname !== "/" && pathname !== "/login") return NextResponse.next();

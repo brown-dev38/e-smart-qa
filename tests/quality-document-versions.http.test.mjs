@@ -92,7 +92,7 @@ test("version details show current, upcoming and two historical versions with au
     const missing = await prisma.docs_qa_document_revisions.create({ data: { document_id: document.id, title: marker, version_label: "005", status: "WITHDRAWN" } });
     const warm = await fetch(base, { headers: { cookie: cookies.owner } });
     assert.equal(warm.status, 200); await warm.arrayBuffer();
-    const manifest = JSON.parse(await readFile(".next/dev/server/server-reference-manifest.json", "utf8"));
+    const manifest = JSON.parse(await readFile(process.env.NEXT_TEST_MANIFEST || ".next/dev/server/server-reference-manifest.json", "utf8"));
     const actionId = Object.entries(manifest.node).find(([, value]) => value.exportedName === "qualityDocumentVersionsAction")?.[0];
     assert.ok(actionId);
     async function details(actor) {

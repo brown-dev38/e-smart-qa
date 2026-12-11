@@ -44,9 +44,9 @@ test("same-revision corrections preserve identity, approval evidence and protect
     department = await prisma.docs_departments.create({ data: { code: marker, name_th: marker } });
     framework = await prisma.docs_accreditation_frameworks.create({ data: { code: marker, name_th: marker, prefix_char: "W" } });
     program = await prisma.docs_programs.create({ data: { code: marker, name_th: marker, framework_id: framework.id } });
-    const create = async (date = qualityToday()) => {
+    const create = async (date = qualityToday(), title = marker) => {
       const form = new FormData();
-      for (const [key, value] of Object.entries({ department: marker, program: marker, level: "SP", title: marker, effectiveDate: date })) if (value) form.set(key, value);
+      for (const [key, value] of Object.entries({ department: marker, level: "SP", title, effectiveDate: date })) if (value) form.set(key, value);
       form.set("file", new File([oldBytes], "original.xlsx"));
       const saved = await saveQualityDocument(form, owner);
       assert.equal(saved.ok, true, JSON.stringify(saved));
@@ -120,15 +120,24 @@ test("same-revision corrections preserve identity, approval evidence and protect
       await prisma.docs_qa_documents.update({ where: { id: revision.document_id }, data });
       await assert.rejects(correctQualityRevision(form(next), admin), /ถูกลบหรือยกเลิก/);
     }
-    // Scheduled and undated drafts can be corrected without creating a revision.
-    for (const date of ["", qualityToday(new Date(Date.now() + 3 * 86400000))]) {
-      const draft = await create(date);
-      await correctQualityRevision(form(draft), owner);
+    // Scheduled and undated drafts can be corrected without creating a revision. New saves always carry a
+    // date, so the undated draft (from before that rule) is made by removing it after saving.
+    const future = qualityToday(new Date(Date.now() + 3 * 86400000));
+    for (const [index, undated] of [true, false].entries()) {
+      let draft = await create(future, `${marker} draft ${index}`);
+      if (undated) {
+        await prisma.docs_qa_document_revisions.update({ where: { id: draft.id }, data: { effective_date: null, auto_publish: false } });
+        draft = await prisma.docs_qa_document_revisions.findUniqueOrThrow({ where: { id: draft.id } });
+      }
+      assert.equal((await correctQualityRevision(form(draft, `${marker} corrected ${index}`), owner)).ok, true);
+      const correctedDraft = await prisma.docs_qa_document_revisions.findUniqueOrThrow({ where: { id: draft.id } });
+      assert.equal(correctedDraft.effective_date?.toISOString().slice(0, 10) ?? null, undated ? null : future, "a correction without a date keeps the existing one");
       assert.equal((await prisma.docs_qa_document_revisions.findUniqueOrThrow({ where: { id: draft.id } })).status, "DRAFT");
       assert.equal(await prisma.docs_qa_document_revisions.count({ where: { document_id: draft.document_id } }), 1);
       assert.equal((await prisma.docs_qa_documents.findUniqueOrThrow({ where: { id: draft.document_id } })).current_version, null);
     }
-    const live = await create();
+    // The first document kept its code after its title was corrected, so its old title cannot make a new code.
+    const live = await create(undefined, `${marker} live`);
     const addVersion = new FormData();
     for (const [key, value] of Object.entries({ documentId: String(live.document_id), title: "Next revision",
       effectiveDate: qualityToday(new Date(Date.now() + 3 * 86400000)) })) addVersion.set(key, value);
@@ -142,7 +151,7 @@ test("same-revision corrections preserve identity, approval evidence and protect
     ]);
     assert.equal(concurrent.filter(result => result.status === "fulfilled").length, 1);
     const stillCurrent = await prisma.docs_qa_documents.findUniqueOrThrow({ where: { id: live.document_id } });
-    assert.equal(stillCurrent.current_version, "000"); assert.equal(stillCurrent.title, marker);
+    assert.equal(stillCurrent.current_version, "000"); assert.equal(stillCurrent.title, `${marker} live`);
     assert.equal((await qualityDocumentVersions(String(live.document_id), owner)).corrections.length, 1);
     assert.equal((await qualityDocumentVersions(String(live.document_id), owner)).versions.find(item => item.version === "001").title, "Scheduled corrected");
   } finally {

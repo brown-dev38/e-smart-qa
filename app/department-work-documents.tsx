@@ -70,7 +70,7 @@ function WorkDocumentList({ scope, types }: { scope: WorkDocumentScope; types: W
   }
   const columns: TableProps<WorkDocument>["columns"] = [
     { title: "ชื่อเอกสาร", dataIndex: "title", key: "title", render: (value: string) => <span className="break-words">{value}</span> },
-    { title: "ไฟล์", key: "file", render: (_, row) => <a href={row.filePath} target="_blank" rel="noreferrer" className="inline-flex items-center gap-2 text-accent hover:underline"><Download size={14} aria-hidden="true" /><span className="break-all">{row.fileName}</span></a> },
+    { title: "ไฟล์", key: "file", render: (_, row) => <a href={row.fileUrl} target="_blank" rel="noreferrer" className="inline-flex items-center gap-2 text-accent hover:underline"><Download size={14} aria-hidden="true" /><span className="break-all">{row.fileName}</span></a> },
     { title: "ขนาด", key: "size", width: 100, render: (_, row) => `${(Number(row.fileSize) / 1024).toLocaleString("th-TH", { maximumFractionDigits: 1 })} KB` },
     { title: "วันที่เพิ่ม", key: "date", width: 180, render: (_, row) => dateFormatter.format(new Date(row.createdAt)) },
     { title: "จัดการ", key: "actions", width: 70, render: (_, row) => row.canDelete && <Popconfirm title="ยืนยันการลบเอกสารนี้?" okText="ลบ" cancelText="ยกเลิก" onConfirm={() => remove(row.id)} okButtonProps={{ danger: true }}><Button danger type="text" aria-label={`ลบ ${row.title}`} disabled={busy} icon={<Trash2 size={16} aria-hidden="true" />} /></Popconfirm> },

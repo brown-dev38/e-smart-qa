@@ -1,21 +1,19 @@
 import { createHash, randomUUID } from "node:crypto";
 import { mkdir, readFile, unlink, writeFile } from "node:fs/promises";
 import path from "node:path";
+import { isPlainFileName, resolveStoragePath, storageDirectory, storagePath } from "./storage";
 
-const DIRECTORY = path.join(process.cwd(), "storage", "qa-documents");
 const EXTENSIONS = new Set([".pdf", ".doc", ".docx", ".xls", ".xlsx"]);
 
 export function qualityFilePath(value: string): string {
-  // Accept only application-owned paths, including files uploaded before migration.
-  const prefix = value.startsWith("/uploads/qa-documents/")
-    ? "/uploads/qa-documents/" : "storage/qa-documents/";
-  const name = value.slice(prefix.length);
-  if (!value.startsWith(prefix) || !name || name !== path.basename(name) || /[\\/]/.test(name)) {
-    throw new Error("เส้นทางไฟล์ไม่ถูกต้อง");
+  // Accept only application-owned paths, including files uploaded before the storage folder existed.
+  const legacy = "/uploads/qa-documents/";
+  if (typeof value === "string" && value.startsWith(legacy)) {
+    const name = value.slice(legacy.length);
+    if (!isPlainFileName(name)) throw new Error("เส้นทางไฟล์ไม่ถูกต้อง");
+    return path.join(/* turbopackIgnore: true */ process.cwd(), "public", "uploads", "qa-documents", name);
   }
-  return prefix.startsWith("/")
-    ? path.join(process.cwd(), "public", "uploads", "qa-documents", name)
-    : path.join(DIRECTORY, name);
+  return resolveStoragePath("qa-documents", value);
 }
 
 export async function storeQualityFile(entry: FormDataEntryValue | null) {
@@ -24,8 +22,9 @@ export async function storeQualityFile(entry: FormDataEntryValue | null) {
   const extension = path.extname(entry.name).toLowerCase();
   if (!EXTENSIONS.has(extension)) throw new Error("รองรับเฉพาะไฟล์ PDF, Word และ Excel");
   const name = `${randomUUID()}${extension}`;
-  await mkdir(DIRECTORY, { recursive: true });
-  const destination = path.join(DIRECTORY, name);
+  const directory = storageDirectory("qa-documents");
+  await mkdir(directory, { recursive: true });
+  const destination = path.join(directory, name);
   try {
     await writeFile(destination, Buffer.from(await entry.arrayBuffer()));
   } catch (error) {
@@ -33,7 +32,7 @@ export async function storeQualityFile(entry: FormDataEntryValue | null) {
     throw error;
   }
   return {
-    file_path: `storage/qa-documents/${name}`,
+    file_path: storagePath("qa-documents", name),
     file_name: entry.name.slice(0, 255),
     file_mime_type: entry.type?.slice(0, 100) || null,
     file_size_bytes: BigInt(entry.size),
@@ -76,15 +75,16 @@ export async function snapshotQualityFile(source: string) {
   const extension = path.extname(source).toLowerCase();
   if (!EXTENSIONS.has(extension)) throw new Error("ไฟล์ส่งตรวจไม่ใช่ประเภทที่รองรับ");
   const name = `${randomUUID()}${extension}`;
-  const destination = path.join(DIRECTORY, name);
-  await mkdir(DIRECTORY, { recursive: true });
+  const directory = storageDirectory("qa-documents");
+  const destination = path.join(directory, name);
+  await mkdir(directory, { recursive: true });
   try { await writeFile(destination, buffer, { flag: "wx" }); }
   catch (error) {
     if ((error as NodeJS.ErrnoException).code !== "EEXIST") await unlink(destination).catch(() => undefined);
     throw error;
   }
   return {
-    file_path: `storage/qa-documents/${name}`,
+    file_path: storagePath("qa-documents", name),
     file_size_bytes: BigInt(buffer.length),
     file_sha256: createHash("sha256").update(buffer).digest("hex"),
   };

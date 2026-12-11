@@ -51,7 +51,9 @@ export default function LoginForm() {
         callbackUrl,
       });
       if (!result || result.error) {
-        showError("ชื่อผู้ใช้หรือรหัสผ่านไม่ถูกต้อง");
+        showError(result?.error === "LOGIN_LOCKED"
+          ? "เข้าสู่ระบบผิดหลายครั้ง กรุณารอ 15 นาทีแล้วลองใหม่"
+          : "ชื่อผู้ใช้หรือรหัสผ่านไม่ถูกต้อง");
         return;
       }
       setPassword("");

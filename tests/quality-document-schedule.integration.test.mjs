@@ -24,6 +24,7 @@ test("dated documents activate automatically and retain the previous effective r
   const { qualityDocumentVersions } = await import("../lib/quality-document-versions.ts");
   const { qualityRevisionFile } = await import("../lib/quality-document-workflow.ts");
   const { qualityToday, refreshQualityPublications } = await import("../lib/quality-document-publication.ts");
+  const { qualityFilePath } = await import("../lib/quality-document-files.ts");
   const marker = "DATE" + crypto.randomUUID().replaceAll("-", "").slice(0, 12).toUpperCase();
   const today = qualityToday(), tomorrow = qualityToday(new Date(Date.now() + 86400000));
   const later = qualityToday(new Date(Date.now() + 3 * 86400000));
@@ -94,7 +95,7 @@ test("dated documents activate automatically and retain the previous effective r
     assert.equal(document.status, "PUBLISHED"); assert.equal(document.current_version, "000"); assert.equal(document.title, marker);
     assert.equal(second.status, "DRAFT"); assert.equal(second.version_label, "001");
     assert.equal((await qualityRevisionFile(String(first.id), outsider)).path, original.path);
-    assert.deepEqual(await readFile(path.join(root, original.path)), bytes);
+    assert.deepEqual(await readFile(qualityFilePath(original.path)), bytes);
     await assert.rejects(qualityRevisionFile(String(second.id), owner));
     assert.ok(!(await qualityRevisionTargets(owner)).some(row => row.id === saved.documentId));
     assert.equal((await saveQualityDocument(form(tomorrow, saved.documentId), owner)).ok, false);
@@ -119,7 +120,7 @@ test("dated documents activate automatically and retain the previous effective r
     assert.equal(document.effective_date.toISOString().slice(0, 10), "2000-01-01");
     assert.equal((await prisma.docs_qa_document_revisions.findUniqueOrThrow({ where: { id: first.id } })).status, "SUPERSEDED");
     await assert.rejects(qualityRevisionFile(String(first.id), outsider));
-    assert.deepEqual(await readFile(path.join(root, original.path)), bytes, "the old file is retained unchanged");
+    assert.deepEqual(await readFile(qualityFilePath(original.path)), bytes, "the old file is retained unchanged");
     const competing = await Promise.all([saveQualityDocument(form(tomorrow, saved.documentId), owner), saveQualityDocument(form(tomorrow, saved.documentId), owner)]);
     assert.equal(competing.filter(result => result.ok).length, 1, "only one future version may be scheduled at a time");
     assert.equal(await prisma.docs_qa_document_revisions.count({ where: { document_id: document.id } }), 3);
@@ -132,17 +133,19 @@ test("dated documents activate automatically and retain the previous effective r
     const dateAudit = await prisma.audit_logs.findFirstOrThrow({ where: { entity_id: saved.documentId, summary: "เปลี่ยนวันที่มีผลใช้ฉบับ 001" } });
     assert.equal(dateAudit.details.previousDate, tomorrow);
     assert.equal(dateAudit.details.effectiveDate, later);
-    const immediate = ok(await saveQualityDocument(form("2000-01-01"), owner)); assert.equal(immediate.status, "PUBLISHED");
+    const immediate = ok(await saveQualityDocument(form("2000-01-01", undefined, `${marker} immediate`), owner)); assert.equal(immediate.status, "PUBLISHED");
     assert.equal((await prisma.docs_qa_documents.findUniqueOrThrow({ where: { id: BigInt(immediate.documentId) } })).effective_date.toISOString().slice(0, 10), "2000-01-01");
-    const immediateVersion = ok(await saveQualityDocument(form("2001-01-01", immediate.documentId), owner)); assert.equal(immediateVersion.status, "PUBLISHED");
+    const immediateVersion = ok(await saveQualityDocument(form("2001-01-01", immediate.documentId, `${marker} immediate`), owner)); assert.equal(immediateVersion.status, "PUBLISHED");
     assert.equal((await prisma.docs_qa_documents.findUniqueOrThrow({ where: { id: BigInt(immediate.documentId) } })).effective_date.toISOString().slice(0, 10), "2001-01-01");
     assert.equal((await prisma.docs_qa_documents.findUniqueOrThrow({ where: { id: BigInt(immediate.documentId) } })).current_version, "001");
-    for (let index = 2; index <= 4; index++) ok(await saveQualityDocument(form(today, immediate.documentId), owner));
+    for (let index = 2; index <= 4; index++) ok(await saveQualityDocument(form(today, immediate.documentId, `${marker} immediate`), owner));
     const compact = await qualityDocumentVersions(immediate.documentId, owner);
     assert.deepEqual(compact.versions.map(row => row.version), ["004", "003", "002"]);
     assert.equal(await prisma.docs_qa_document_revisions.count({ where: { document_id: BigInt(immediate.documentId) } }), 5, "older history stays in storage");
-    const legacyForm = form(); legacyForm.delete("effectiveDate");
-    const legacy = ok(await saveQualityDocument(legacyForm, owner));
+    // New saves always carry an approval date. A draft from before that rule has none and no auto-publish:
+    // build one by saving, then removing what the old form never set.
+    const legacy = ok(await saveQualityDocument(form(later, undefined, `${marker} legacy`), owner));
+    await prisma.docs_qa_document_revisions.updateMany({ where: { document_id: BigInt(legacy.documentId) }, data: { effective_date: null, auto_publish: false } });
     const legacyRevision = await prisma.docs_qa_document_revisions.findFirstOrThrow({ where: { document_id: BigInt(legacy.documentId) } });
     assert.equal((await qualityDocumentVersions(legacy.documentId, owner)).versions[0].canReschedule, false);
     await assert.rejects(rescheduleQualityRevision(command(legacyRevision, later), owner));
@@ -150,7 +153,7 @@ test("dated documents activate automatically and retain the previous effective r
     await refreshQualityPublications(BigInt(legacy.documentId));
     assert.equal((await prisma.docs_qa_documents.findUniqueOrThrow({ where: { id: BigInt(legacy.documentId) } })).status, "DRAFT", "legacy drafts require their original workflow and are never auto-activated");
     for (const state of ["deleted", "ARCHIVED"]) {
-      const blocked = ok(await saveQualityDocument(form(), owner));
+      const blocked = ok(await saveQualityDocument(form(later, undefined, `${marker} ${state}`), owner));
       const blockedRevision = await prisma.docs_qa_document_revisions.findFirstOrThrow({ where: { document_id: BigInt(blocked.documentId) } });
       await prisma.docs_qa_documents.update({ where: { id: BigInt(blocked.documentId) }, data: state === "deleted" ? { deleted_at: new Date() } : { status: "ARCHIVED" } });
       await assert.rejects(rescheduleQualityRevision(command(blockedRevision, later), admin));
@@ -166,7 +169,7 @@ test("dated documents activate automatically and retain the previous effective r
       await prisma.audit_logs.deleteMany({ where: { entity_type: "QUALITY_DOCUMENT", entity_id: { in: documents.map(document => String(document.id)) } } });
       await prisma.docs_qa_documents.deleteMany({ where: { department_id: department.id } });
     }
-    for (const file of files) await unlink(path.join(root, file)).catch(() => undefined);
+    for (const file of files) await unlink(qualityFilePath(file)).catch(() => undefined);
     if (program) await prisma.docs_programs.delete({ where: { id: program.id } });
     if (framework) await prisma.docs_accreditation_frameworks.delete({ where: { id: framework.id } });
     if (department) await prisma.docs_departments.delete({ where: { id: department.id } });

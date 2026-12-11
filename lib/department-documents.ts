@@ -36,26 +36,26 @@ export function buildDepartmentDocumentCatalog(
         departmentName: department.name_th,
         departmentCode: department.code,
       };
-      if (!department.has_sub_department) {
-        return [{
-          ...parent,
-          value: `department:${department.id}`,
-          label: `${department.name_th} (${department.code})`,
-          subDepartmentCode: null,
-          workflow: null,
-        }];
-      }
-      // Shared jobs (no department) are listed under every department that has sub-departments.
-      return data.sub_departments
-        .filter((item) => item.is_active && (item.department_id === department.id || item.department_id === null))
-        .sort((a, b) => Number(a.department_id === null) - Number(b.department_id === null))
+      // The department itself (when it has no own jobs), then its own jobs, then shared jobs
+      // (no department), which are offered under every department, as in the quality document form.
+      const own = department.has_sub_department
+        ? data.sub_departments.filter((item) => item.is_active && item.department_id === department.id) : [];
+      const shared = data.sub_departments.filter((item) => item.is_active && item.department_id === null);
+      const self = department.has_sub_department ? [] : [{
+        ...parent,
+        value: `department:${department.id}`,
+        label: `${department.name_th} (${department.code})`,
+        subDepartmentCode: null,
+        workflow: null,
+      }];
+      return [...self, ...[...own, ...shared]
         .map((item) => ({
           ...parent,
           value: item.department_id === null ? `sub-department:${item.id}:${department.id}` : `sub-department:${item.id}`,
           label: `${item.name_th} (${department.code}/${item.code})`,
           subDepartmentCode: item.code,
           workflow: item.document_workflow ?? null,
-        }));
+        }))];
     }),
   };
 }
