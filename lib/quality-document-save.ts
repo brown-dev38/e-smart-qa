@@ -27,8 +27,8 @@ export async function saveQualityDocument(formData: FormData, userId: string): P
       await lockQualityNames(tx);
       try {
         const actor = await qualityActor(userId, tx);
-        const { snapshot, title, date, code } = await qualityDocumentCode(formData, tx);
-        await assertQualityNameAvailable(tx, title, code);
+        const { snapshot, title, date, code, manualCode } = await qualityDocumentCode(formData, tx);
+        await assertQualityNameAvailable(tx, title, code, undefined, manualCode);
         const expected = field(formData, "expectedDocumentCode");
         if (expected && expected !== code) throw new ActionError("ข้อมูลหมวดหมู่เปลี่ยนแล้ว กรุณาตรวจรหัสเอกสารอีกครั้ง");
         const created = await tx.docs_qa_documents.create({
@@ -47,7 +47,7 @@ export async function saveQualityDocument(formData: FormData, userId: string): P
         });
         await writeAudit(tx, actor, {
           action: "CREATE", entityType: "QUALITY_DOCUMENT", entityId: String(created.id), entityLabel: code,
-          summary: `เพิ่มเอกสารคุณภาพ: ${title}`, details: { title, version: "000", effectiveDate: date, automatic: true },
+          summary: `เพิ่มเอกสารคุณภาพ: ${title}`, details: { title, version: "000", effectiveDate: date, automatic: !manualCode, ...(manualCode ? { manualCode: true } : {}) },
         });
         const published = await activateQualityPublication(tx, created);
         return { documentCode: code, documentId: String(created.id), status: published.status, effectiveDate: date };

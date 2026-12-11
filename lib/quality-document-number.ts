@@ -3,13 +3,15 @@ import type { DocumentSaveResult } from "@/types/quality-document";
 import { prisma } from "./prisma";
 import { ActionError } from "./current-actor";
 import {
-  buildQualityDocumentCode, criterionCodeLabel, normalizeQualityTitle, parseCriterionChoice,
+  buildQualityDocumentCode, criterionCodeLabel, manualCodeError, normalizeManualCode, normalizeQualityTitle, parseCriterionChoice,
   QUALITY_CODE_MAX, qualityTitleError,
 } from "./quality-document-code";
 import { effectiveDateError } from "./quality-effective-date";
 
 /** Rejections that belong to the title field, so the form can mark it. */
 export class QualityTitleError extends ActionError {}
+/** Rejections that belong to the customCode field, so the form can mark it. */
+export class QualityCodeError extends ActionError {}
 
 export function documentField(form: FormData, name: string) {
   const value = form.get(name);
@@ -83,7 +85,7 @@ export async function resolveQualityClassification(form: FormData, db: Prisma.Tr
   };
 }
 
-/** Validates title and date, then builds the code they produce. */
+/** Validates title and date, then builds or validates the document code. */
 export async function qualityDocumentCode(form: FormData, db: Prisma.TransactionClient = prisma) {
   const title = normalizeQualityTitle(form.get("title"));
   const titleError = qualityTitleError(title);
@@ -91,10 +93,17 @@ export async function qualityDocumentCode(form: FormData, db: Prisma.Transaction
   const date = documentField(form, "effectiveDate");
   const dateError = effectiveDateError(date);
   if (dateError) throw new ActionError(dateError.replace("วันที่มีผลใช้บังคับ", "วันที่อนุมัติ"));
+  const manualCode = documentField(form, "codeMode") === "manual" && !documentField(form, "documentId");
+  let customCode = "";
+  if (manualCode) {
+    customCode = normalizeManualCode(form.get("customCode"));
+    const codeError = manualCodeError(customCode);
+    if (codeError) throw new QualityCodeError(codeError);
+  }
   const classification = await resolveQualityClassification(form, db);
-  const code = buildQualityDocumentCode({ ...classification.codeParts, title, date });
-  if (code.length > QUALITY_CODE_MAX) throw new QualityTitleError(`รหัสเอกสารยาวเกิน ${QUALITY_CODE_MAX} ตัวอักษร กรุณาย่อชื่อเอกสาร`);
-  return { ...classification, title, date, code };
+  const code = manualCode ? customCode : buildQualityDocumentCode({ ...classification.codeParts, title, date });
+  if (!manualCode && code.length > QUALITY_CODE_MAX) throw new QualityTitleError(`รหัสเอกสารยาวเกิน ${QUALITY_CODE_MAX} ตัวอักษร กรุณาย่อชื่อเอกสาร`);
+  return { ...classification, title, date, code, manualCode };
 }
 
 /**
@@ -111,7 +120,7 @@ export async function unlockQualityNames(tx: Prisma.TransactionClient) {
 }
 
 /** Titles are unique across documents still in use; codes are unique forever. */
-export async function assertQualityNameAvailable(tx: Prisma.TransactionClient, title: string, code: string | null, documentId?: bigint) {
+export async function assertQualityNameAvailable(tx: Prisma.TransactionClient, title: string, code: string | null, documentId?: bigint, manualCode = false) {
   const others = documentId ? { NOT: { id: documentId } } : {};
   const sameTitle = await tx.docs_qa_documents.findFirst({
     where: { ...others, deleted_at: null, status: { not: "ARCHIVED" }, OR: [
@@ -125,12 +134,16 @@ export async function assertQualityNameAvailable(tx: Prisma.TransactionClient, t
     ?? await tx.docs_qa_document_revisions.findFirst({
       where: { document_code: code, ...(documentId ? { document_id: { not: documentId } } : {}) }, select: { id: true },
     });
-  if (sameCode) throw new QualityTitleError("รหัสเอกสารนี้มีในระบบแล้ว กรุณาตั้งชื่อเอกสารใหม่");
+  if (sameCode) {
+    if (manualCode) throw new QualityCodeError("รหัสเอกสารนี้มีในระบบแล้ว กรุณากำหนดรหัสเอกสารใหม่");
+    throw new QualityTitleError("รหัสเอกสารนี้มีในระบบแล้ว กรุณาตั้งชื่อเอกสารใหม่");
+  }
 }
 
 /** Maps a save failure to the message (and field) shown on the form. */
 export function qualitySaveFailure(error: unknown, scope: string): Extract<DocumentSaveResult, { ok: false }> {
   if (error instanceof QualityTitleError) return { ok: false, error: error.message, field: "title" };
+  if (error instanceof QualityCodeError) return { ok: false, error: error.message, field: "customCode" };
   if (error instanceof ActionError) return { ok: false, error: error.message };
   if ((error as { code?: string }).code === "P2002") {
     return { ok: false, error: "รหัสเอกสารนี้มีในระบบแล้ว กรุณาตั้งชื่อเอกสารใหม่", field: "title" };

@@ -6,9 +6,39 @@ import { workflowId } from "./quality-document-workflow";
 import { qualityToday, refreshQualityPublications } from "./quality-document-publication";
 import { qualityFilePath, revisionFileUrl, verifiedSubmissionBytes } from "./quality-document-files";
 import { correctedRevisionFile, correctionRecord } from "./quality-document-correction-history";
-import type { DocumentPreview, DocumentVersions, VersionState } from "@/types/quality-document-versions";
+import { criterionCodeLabel } from "./quality-document-code";
+import type { DocumentPreview, DocumentVersions, VersionSelectOption, VersionState } from "@/types/quality-document-versions";
 
 const issuedStates = new Set(["APPROVED", "SUPERSEDED", "WITHDRAWN"]);
+
+type RawCriterion = {
+  id: number;
+  framework_id: number;
+  parent_id: number | null;
+  code: string;
+  section_number: string;
+  level_depth: number;
+  title_th: string;
+  sort_order: number;
+};
+
+function orderCriteriaTree(items: RawCriterion[]): RawCriterion[] {
+  const byParent = new Map<number | null, RawCriterion[]>();
+  const ids = new Set(items.map(item => item.id));
+  for (const item of items) {
+    const parent = item.parent_id !== null && ids.has(item.parent_id) ? item.parent_id : null;
+    (byParent.get(parent) ?? byParent.set(parent, []).get(parent)!).push(item);
+  }
+  const ordered: RawCriterion[] = [];
+  const visit = (parent: number | null) => {
+    for (const item of (byParent.get(parent) ?? []).sort((a, b) => a.sort_order - b.sort_order || a.code.localeCompare(b.code))) {
+      ordered.push(item);
+      visit(item.id);
+    }
+  };
+  visit(null);
+  return ordered;
+}
 
 export async function qualityDocumentVersions(documentId: string, userId: string): Promise<DocumentVersions> {
   const actor = await currentActor(userId);
@@ -28,10 +58,40 @@ export async function qualityDocumentVersions(documentId: string, userId: string
     entity_type: "QUALITY_DOCUMENT", entity_id: String(id), action: "UPDATE", outcome: "SUCCESS",
     details: { path: "$.kind", equals: "REVISION_CORRECTION" },
   }, orderBy: { id: "desc" } }) : [];
+  const [levels, frameworks, criteria] = owner ? await Promise.all([
+    prisma.docs_document_levels.findMany({
+      where: { is_active: true },
+      orderBy: [{ level_order: "asc" }, { code: "asc" }],
+      select: { id: true, code: true, name_th: true },
+    }),
+    prisma.docs_accreditation_frameworks.findMany({
+      where: { is_active: true },
+      orderBy: { code: "asc" },
+      select: { id: true, code: true, name_th: true },
+    }),
+    prisma.docs_qa_criteria.findMany({
+      where: { is_active: true },
+      select: { id: true, framework_id: true, parent_id: true, code: true, section_number: true, level_depth: true, title_th: true, sort_order: true },
+    }),
+  ]) : [[], [], []];
+  const levelOptions: VersionSelectOption[] = levels.map(item => ({
+    value: item.id,
+    label: `${item.name_th} (${item.code})`,
+  }));
+  const criterionOptions = frameworks.map(fw => ({
+    label: `${fw.name_th} (${fw.code})`,
+    options: orderCriteriaTree(criteria.filter(item => item.framework_id === fw.id)).map(item => ({
+      value: item.id,
+      depth: item.level_depth,
+      label: `${criterionCodeLabel(fw.code, item.section_number)} — ${item.title_th}`,
+    })),
+  })).filter(group => group.options.length > 0);
   const detail: DocumentVersions = {
     id: String(document.id), code: document.document_code, title: document.title,
     currentVersion: document.current_version, deleted: !!document.deleted_at, today,
     archived: document.status === "ARCHIVED", registryVersion: document.registry_version,
+    levelId: document.document_level_id, criterionId: document.criterion_id,
+    levelOptions, criterionOptions,
     canWithdraw: actor.admin && !document.deleted_at && document.status !== "ARCHIVED"
       && document.revisions.some(revision => revision.status === "APPROVED"),
     corrections: corrections.flatMap(log => {
@@ -39,6 +99,9 @@ export async function qualityDocumentVersions(documentId: string, userId: string
       return record ? [{ id: String(log.id), revisionId: record.revisionId, version: record.version,
         actor: log.actor_name, at: log.created_at.toISOString(), reason: record.reason,
         previousTitle: record.before.title, title: record.after.title,
+        previousEffectiveDate: record.before.effective_date ?? null, effectiveDate: record.after.effective_date ?? null,
+        previousLevelLabel: record.before.level_label ?? null, levelLabel: record.after.level_label ?? null,
+        previousCriterionLabel: record.before.criterion_label ?? null, criterionLabel: record.after.criterion_label ?? null,
         previousFileName: record.before.file_name, fileName: record.after.file_name,
         originalFileUrl: record.before.file_path ? `/api/quality-documents/corrections/${log.id}/file` : null }] : [];
     }),

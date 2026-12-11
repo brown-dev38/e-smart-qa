@@ -9,7 +9,7 @@ import "dayjs/locale/th";
 import { Copy, Eye, FileText, Info, Paperclip, RotateCcw, Save, Trash2, UploadCloud } from "lucide-react";
 import toast from "react-hot-toast";
 import { EMPTY_DOCUMENT, documentCodeParts, findCriterionChoice, jobOptionsFor, previewDocumentCode, readDocumentDraft, type DocumentCatalog, type DocumentFormValues } from "@/lib/quality-document-catalog";
-import { buddhistDate, buddhistYear, normalizeQualityTitle, QUALITY_TITLE_MAX, qualityTitleError } from "@/lib/quality-document-code";
+import { buddhistDate, buddhistYear, MANUAL_CODE_MAX, manualCodeError, normalizeManualCode, normalizeQualityTitle, QUALITY_TITLE_MAX, qualityTitleError } from "@/lib/quality-document-code";
 import { documentDraftKey } from "@/lib/quality-document-draft";
 import { listQualityRevisionTargetsAction, saveQualityDocumentAction } from "./documents/actions";
 import QualityDocumentVersions from "./quality-document-versions";
@@ -58,6 +58,7 @@ export default function QualityDocumentForm({ userId, catalog, initialDocumentId
   const department = catalog.departments.find(item => item.value === values.department);
   const jobOptions = jobOptionsFor(catalog, department?.value);
   const revisionMode = values.documentMode === "revision";
+  const manualCodeMode = !revisionMode && values.codeMode === "manual";
   const target = targets.find(document => document.id === values.documentId);
   const code = previewDocumentCode(values, catalog);
   const codeParts = documentCodeParts(values, catalog);
@@ -124,13 +125,21 @@ export default function QualityDocumentForm({ userId, catalog, initialDocumentId
   function saveDocument() {
     const current = form.getFieldsValue(true) as DocumentFormValues;
     const expectedCode = previewDocumentCode(current, catalog);
-    if (!expectedCode) { toast.error("กรุณาระบุชื่อเอกสารและวันที่อนุมัติให้ถูกต้อง"); return; }
+    if (!expectedCode) {
+      toast.error(current.documentMode !== "revision" && current.codeMode === "manual"
+        ? "กรุณาระบุรหัสเอกสาร ชื่อเอกสาร และวันที่อนุมัติให้ถูกต้อง"
+        : "กรุณาระบุชื่อเอกสารและวันที่อนุมัติให้ถูกต้อง");
+      return;
+    }
     const file = files[0]?.originFileObj as File | undefined;
     if (!file) { toast.error("กรุณาแนบไฟล์เอกสาร"); return; }
     const payload = new FormData();
+    const isManual = current.documentMode !== "revision" && current.codeMode === "manual";
     for (const [key, value] of Object.entries({
       department: current.department, job: jobOptions.some(item => item.value === current.job) ? current.job : undefined, criterion: current.criterion, level: current.level,
       title: normalizeQualityTitle(current.title), description: current.description, effectiveDate: current.effectiveDate, expectedDocumentCode: expectedCode,
+      codeMode: isManual ? "manual" : "auto",
+      ...(isManual ? { customCode: normalizeManualCode(current.customCode) } : {}),
     })) payload.set(key, value ?? "");
     if (current.documentMode === "revision") payload.set("documentId", current.documentId ?? "");
     payload.set("file", file);
@@ -140,6 +149,7 @@ export default function QualityDocumentForm({ userId, catalog, initialDocumentId
         if (!result.ok) {
           toast.error(result.error); setReviewOpen(false);
           if (result.field === "title") form.setFields([{ name: "title", errors: [result.error] }]);
+          if (result.field === "customCode") form.setFields([{ name: "customCode", errors: [result.error] }]);
           return;
         }
         setSaved({ code: result.documentCode, id: result.documentId, status: result.status ?? "DRAFT", date: result.effectiveDate ?? "" });
@@ -174,7 +184,11 @@ export default function QualityDocumentForm({ userId, catalog, initialDocumentId
           <h2 id="qa-category-title" className="qa-form-section-title">1. จัดหมวดหมู่เอกสาร <span className="font-normal text-muted">(ไม่บังคับ)</span></h2>
           <Form.Item name="documentMode" label="ประเภทการเพิ่มเอกสาร">
             <Segmented block options={[{ value: "new", label: "เอกสารใหม่" }, { value: "revision", label: "เวอร์ชันของเอกสารเดิม" }]}
-              onChange={() => { form.setFieldValue("documentId", undefined); setFiles([]); }} />
+              onChange={(next) => {
+                form.setFieldValue("documentId", undefined);
+                if (next === "revision") form.setFieldValue("codeMode", "auto");
+                setFiles([]);
+              }} />
           </Form.Item>
           {revisionMode && <>
             <Form.Item name="documentId" label="เอกสารเดิม" rules={[{ required: true, message: "กรุณาเลือกเอกสารเดิม" }, {
@@ -213,6 +227,34 @@ export default function QualityDocumentForm({ userId, catalog, initialDocumentId
         </section>
         <section className="min-w-0" aria-labelledby="qa-content-title">
           <h2 id="qa-content-title" className="qa-form-section-title">2. ชื่อ วันที่อนุมัติ และไฟล์เอกสาร</h2>
+          {!revisionMode && (
+            <Form.Item name="codeMode" label="รูปแบบการออกรหัสเอกสาร">
+              <Segmented
+                block
+                options={[
+                  { value: "auto", label: "ออกรหัสอัตโนมัติตามระบบ" },
+                  { value: "manual", label: "กำหนดรหัสเอง (เอกสารเดิม)" },
+                ]}
+              />
+            </Form.Item>
+          )}
+          {manualCodeMode && (
+            <Form.Item
+              name="customCode"
+              label="รหัสเอกสาร (กำหนดเอง)"
+              extra="ระบุรหัสเดิมของเอกสาร สูงสุด 100 ตัวอักษร · ห้ามซ้ำกับรหัสที่มีในระบบ"
+              rules={[
+                {
+                  validator: (_, value) => {
+                    const error = manualCodeError(normalizeManualCode(value));
+                    return error ? Promise.reject(new Error(error)) : Promise.resolve();
+                  },
+                },
+              ]}
+            >
+              <Input placeholder="เช่น QA-MED-001 หรือ พย.01/2568" maxLength={MANUAL_CODE_MAX} showCount />
+            </Form.Item>
+          )}
           <Form.Item name="title" label="ชื่อเอกสาร" extra="ใช้เป็นส่วนหนึ่งของรหัสและชื่อไฟล์ ห้ามซ้ำกับเอกสารอื่น" rules={[{
             validator: (_, value) => { const error = qualityTitleError(normalizeQualityTitle(value)); return error ? Promise.reject(new Error(error)) : Promise.resolve(); },
           }]}>
@@ -245,14 +287,20 @@ export default function QualityDocumentForm({ userId, catalog, initialDocumentId
         </section>
       </div>
       <div className="qa-form-code-row mt-4">
-        <div className="min-w-0 flex-1"><span className="text-xs text-muted">{revisionMode && target ? "รหัสเอกสารฉบับใหม่" : "รหัสเอกสาร"}</span>
+        <div className="min-w-0 flex-1"><span className="text-xs text-muted">{revisionMode && target ? "รหัสเอกสารฉบับใหม่" : manualCodeMode ? "รหัสเอกสาร (กำหนดเอง)" : "รหัสเอกสาร"}</span>
           <output id="document-code-preview" className="mt-1 block break-all font-mono text-xs" aria-live="polite">
-            {/* Shows each part as soon as it is chosen; missing title/date stay as muted placeholders. */}
-            {codeParts.head && <>{codeParts.head}_</>}
-            {codeParts.title ?? <span className="qa-code-placeholder">ชื่อเอกสาร</span>}_
-            {codeParts.date ?? <span className="qa-code-placeholder">วันที่อนุมัติ</span>}
+            {manualCodeMode ? (
+              normalizeManualCode(values.customCode) || <span className="qa-code-placeholder">ระบุรหัสเอกสารเดิม</span>
+            ) : (
+              <>
+                {/* Shows each part as soon as it is chosen; missing title/date stay as muted placeholders. */}
+                {codeParts.head && <>{codeParts.head}_</>}
+                {codeParts.title ?? <span className="qa-code-placeholder">ชื่อเอกสาร</span>}_
+                {codeParts.date ?? <span className="qa-code-placeholder">วันที่อนุมัติ</span>}
+              </>
+            )}
           </output>
-          {!code && <span className="mt-1 block text-xs text-muted">ระบุชื่อเอกสารและวันที่อนุมัติให้ครบเพื่อออกรหัส</span>}
+          {!code && <span className="mt-1 block text-xs text-muted">{manualCodeMode ? "ระบุรหัสเอกสาร ชื่อเอกสาร และวันที่อนุมัติให้ครบ" : "ระบุชื่อเอกสารและวันที่อนุมัติให้ครบเพื่อออกรหัส"}</span>}
           {code && <span className="mt-1 block text-xs text-muted">{pendingApproval ? `รออนุมัติ · มีผลวันที่ ${thaiDate(values.effectiveDate!)}` : "มีผลใช้ทันทีเมื่อบันทึก"}</span>}
         </div>
         <Popover trigger="click" title="รหัสเอกสาร" content={<div className="max-w-72 text-sm leading-6">หน่วยงาน-ชื่องาน-เกณฑ์-ระดับ_ชื่อเอกสาร_วันที่อนุมัติ พ.ศ.<br />ส่วนที่ไม่ได้เลือกจะถูกข้าม<br />ฉบับใหม่ได้รหัสใหม่ตามชื่อและวันที่อนุมัติ ส่วนรหัสเดิมยังอยู่ในประวัติของเอกสารเดียวกัน<br />แก้ชื่อหลังอนุมัติ รหัสยังคงเดิม</div>}>

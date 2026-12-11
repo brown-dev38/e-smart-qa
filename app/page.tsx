@@ -4,6 +4,7 @@ import { loadUserDirectory } from "@/lib/user-directory";
 import { loadOwnProfile } from "@/lib/user-profile";
 import { buildDocumentCatalog } from "@/lib/quality-document-catalog";
 import { buildDepartmentDocumentCatalog } from "@/lib/department-documents";
+import { loadOverviewData } from "@/lib/overview-data";
 import { connection } from "next/server";
 import Dashboard from "./dashboard";
 
@@ -39,10 +40,11 @@ export default async function Home() {
   const roleText = role ? (roleLabel[role] ?? role) : "ไม่ระบุบทบาท";
   const canManage = role === "admin";
   const masterData = await loadMasterData();
-  const [userDirectory, ownProfile, documentCatalog] = await Promise.all([
+  const [userDirectory, ownProfile, documentCatalog, overviewData] = await Promise.all([
     canManage ? loadUserDirectory() : Promise.resolve(null),
     Promise.resolve(loadOwnProfile(session.user.id)),
     Promise.resolve(buildDocumentCatalog(masterData)),
+    loadOverviewData({ id: session.user.id, admin: canManage }),
   ]);
 
   return (
@@ -56,6 +58,7 @@ export default async function Home() {
       ownProfile={ownProfile}
       documentCatalog={documentCatalog}
       departmentDocumentCatalog={buildDepartmentDocumentCatalog(masterData)}
+      overviewData={overviewData}
     />
   );
 }

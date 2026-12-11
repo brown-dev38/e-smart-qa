@@ -54,6 +54,8 @@ import type { MasterData } from "@/types/master-data";
 import type { UserDirectoryData, SaveResult } from "@/types/user-directory";
 import type { OwnProfileData } from "@/lib/user-profile";
 import type { DocumentCatalog } from "@/lib/quality-document-catalog";
+import type { OverviewData } from "@/types/overview";
+import OverviewDashboard from "./overview-dashboard";
 import { clearDocumentDraft } from "@/lib/quality-document-draft";
 import { saveOwnProfileAction } from "./profile-actions";
 import "./dashboard.css";
@@ -211,26 +213,23 @@ function buildNavigationItems(
               icon: <Files size={16} aria-hidden="true" />,
               label: "เอกสารคุณภาพทั้งหมด",
             },
-            {
-              key: "documents-departments",
-              icon: <Building2 size={16} aria-hidden="true" />,
-              label: "แยกตามหน่วยงาน",
-            },
+            // {
+            //   key: "documents-departments",
+            //   icon: <Building2 size={16} aria-hidden="true" />,
+            //   label: "แยกตามหน่วยงาน",
+            // },
           ],
         },
-        {
-          key: "regulations",
-          icon: <ScrollText size={20} aria-hidden="true" />,
-          label: "กฎระเบียบข้อบังคับ",
-        },
+        // {
+        //   key: "regulations",
+        //   icon: <ScrollText size={20} aria-hidden="true" />,
+        //   label: "กฎระเบียบข้อบังคับ",
+        // },
       ],
     },
   ];
 
   if (canManage) {
-    items.push({ type: "group", label: "ตรวจสอบระบบ", children: [{
-      key: "audit-log", icon: <History size={18} aria-hidden="true" />, label: "Audit log · ประวัติการทำงาน",
-    }] });
     items.push({
       type: "group",
       label: "จัดการผู้ใช้งาน",
@@ -261,6 +260,13 @@ function buildNavigationItems(
           };
         }),
       ],
+    });
+    items.push({
+      type: "group",
+      label: "ตรวจสอบระบบ",
+      children: [{
+        key: "audit-log", icon: <History size={18} aria-hidden="true" />, label: "Audit log · ประวัติการทำงาน",
+      }],
     });
   }
 
@@ -529,6 +535,7 @@ export default function Dashboard({
   ownProfile,
   documentCatalog,
   departmentDocumentCatalog,
+  overviewData,
 }: UserInfo & {
   userId: string;
   canManage: boolean;
@@ -537,6 +544,7 @@ export default function Dashboard({
   ownProfile: OwnProfileData | null;
   documentCatalog: DocumentCatalog;
   departmentDocumentCatalog: DepartmentDocumentCatalog;
+  overviewData: OverviewData;
 }) {
   const storageKey = `e-smart-qa:dashboard:${userId}`;
   const [navigation, setNavigation] =
@@ -781,6 +789,20 @@ export default function Dashboard({
               <Badge status="success" text={role} />
             </Tag>
           </div>
+
+          {section === "overview" && (
+            <OverviewDashboard
+              data={overviewData}
+              canManage={canManage}
+              onNavigateDocumentsAll={() => navigate("documents-all")}
+              onNavigateCreate={() => navigate("documents-create")}
+              onOpenDocumentRevision={(documentId) => {
+                navigate("documents-create");
+                setRevisionDocumentId(documentId);
+              }}
+              onNavigateAuditLog={() => navigate("audit-log")}
+            />
+          )}
 
           {section === "documents-departments" && (
             <DepartmentDocuments

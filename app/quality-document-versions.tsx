@@ -140,6 +140,15 @@ export default function QualityDocumentVersions({ documentId, onClose, onChanged
                   <p className="mt-1 whitespace-pre-wrap break-words">เหตุผล: {item.reason}</p>
                   <p className="mt-1 break-words">ชื่อเดิม: {item.previousTitle}</p>
                   <p className="mt-1 break-words">ชื่อหลังแก้ไข: {item.title}</p>
+                  {(item.previousEffectiveDate !== item.effectiveDate) && (
+                    <p className="mt-1 break-words">วันที่อนุมัติเดิม: {date(item.previousEffectiveDate)} · หลังแก้ไข: {date(item.effectiveDate)}</p>
+                  )}
+                  {(item.previousLevelLabel || item.levelLabel) && (
+                    <p className="mt-1 break-words">ระดับเอกสารเดิม: {item.previousLevelLabel || "ไม่ระบุ"} · หลังแก้ไข: {item.levelLabel || "ไม่ระบุ"}</p>
+                  )}
+                  {(item.previousCriterionLabel || item.criterionLabel) && (
+                    <p className="mt-1 break-words">เกณฑ์เดิม: {item.previousCriterionLabel || "ไม่ระบุ"} · หลังแก้ไข: {item.criterionLabel || "ไม่ระบุ"}</p>
+                  )}
                   <p className="mt-1 break-words">ไฟล์เดิม: {item.previousFileName || "ไม่มี"} · ไฟล์หลังแก้ไข: {item.fileName || "ไม่มี"}</p>
                   {item.originalFileUrl && <Button className="mt-2" size="small" href={item.originalFileUrl}>เปิดไฟล์ก่อนแก้ไขเพื่อตรวจทาน</Button>}
                 </div>)}
@@ -169,7 +178,7 @@ export default function QualityDocumentVersions({ documentId, onClose, onChanged
       {detail && !validation && effectiveDate <= detail.today && <Alert className="mt-3" type="info" showIcon title="เมื่อบันทึก ฉบับนี้จะมีผลใช้ทันที และฉบับปัจจุบันจะยกเลิกใช้" />}
       {saveError && <Alert className="mt-3" type="error" showIcon title={saveError} action={<Button size="small" disabled={saving} onClick={() => { setEditing(null); setAttempt(value => value + 1); }}>โหลดรายละเอียดใหม่</Button>} />}
     </Modal>
-    {correcting && <QualityDocumentCorrection key={correcting.id} revision={correcting} onClose={() => setCorrecting(null)} onSaved={() => {
+    {correcting && detail && <QualityDocumentCorrection key={correcting.id} revision={correcting} documentDetail={detail} onClose={() => setCorrecting(null)} onSaved={() => {
       setCorrecting(null); setAttempt(value => value + 1); onChanged?.();
     }} />}
   </>;

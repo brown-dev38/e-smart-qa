@@ -8,8 +8,18 @@ import { activateQualityPublication } from "./quality-document-publication";
 import { qualityFilePath, removeQualityFile, snapshotQualityFile, storeQualityFile } from "./quality-document-files";
 import { correctionRecord, type CorrectionRecord } from "./quality-document-correction-history";
 import { writeAudit } from "./audit-log";
-import { normalizeQualityTitle, qualityTitleError } from "./quality-document-code";
+import { criterionCodeLabel, normalizeQualityTitle, qualityTitleError } from "./quality-document-code";
+import { effectiveDateError } from "./quality-effective-date";
 import { assertQualityNameAvailable, lockQualityNames, QualityTitleError, unlockQualityNames } from "./quality-document-number";
+
+function parseOptionalIntId(raw: FormDataEntryValue | null, label: string): number | null {
+  const value = String(raw ?? "").trim();
+  if (!value) return null;
+  if (!/^[1-9]\d{0,9}$/.test(value)) throw new ActionError(`${label}ไม่ถูกต้อง`);
+  const parsed = Number(value);
+  if (!Number.isSafeInteger(parsed) || parsed > 2_147_483_647) throw new ActionError(`${label}ไม่ถูกต้อง`);
+  return parsed;
+}
 
 export async function correctQualityRevision(form: FormData, userId: string) {
   let attachment: Awaited<ReturnType<typeof storeQualityFile>> = null;
@@ -20,10 +30,19 @@ export async function correctQualityRevision(form: FormData, userId: string) {
     const lock = String(form.get("lockVersion") ?? "");
     const lockVersion = Number(lock);
     const title = normalizeQualityTitle(form.get("title"));
+    const effectiveDateInput = String(form.get("effectiveDate") ?? "").trim();
+    const hasLevel = form.has("levelId");
+    const hasCriterion = form.has("criterionId");
+    const nextLevelIdInput = hasLevel ? parseOptionalIntId(form.get("levelId"), "ระดับเอกสาร") : undefined;
+    const nextCriterionIdInput = hasCriterion ? parseOptionalIntId(form.get("criterionId"), "เกณฑ์") : undefined;
     const reason = String(form.get("reason") ?? "").trim();
     if (!/^\d+$/.test(lock) || !Number.isSafeInteger(lockVersion)) throw new ActionError("ข้อมูลฉบับเอกสารไม่ถูกต้อง");
     const titleError = qualityTitleError(title);
     if (titleError) throw new QualityTitleError(titleError);
+    if (effectiveDateInput) {
+      const dateError = effectiveDateError(effectiveDateInput);
+      if (dateError) throw new ActionError(dateError);
+    }
     if (!reason || reason.length > 2000) throw new ActionError("กรุณาระบุเหตุผลการแก้ไขไม่เกิน 2,000 ตัวอักษร");
     const target = await prisma.docs_qa_document_revisions.findUnique({ where: { id }, include: { document: true } });
     if (!target || (!actor.admin && target.document.created_by !== actor.id)) throw new ActionError("ไม่มีสิทธิ์แก้ไขเอกสารนี้");
@@ -46,7 +65,44 @@ export async function correctQualityRevision(form: FormData, userId: string) {
       const revision = await tx.docs_qa_document_revisions.findUniqueOrThrow({ where: { id } });
       if (revision.lock_version !== lockVersion) throw new ActionError("ข้อมูลมีการเปลี่ยนแปลงแล้ว กรุณาโหลดรายละเอียดใหม่");
       if (revision.status !== "DRAFT" && revision.status !== "APPROVED") throw new ActionError("แก้ไขได้เฉพาะฉบับร่างหรือฉบับอนุมัติที่ยังไม่ยกเลิกใช้ ระหว่างรอตรวจต้องส่งกลับแก้ไขก่อน");
-      if (title === revision.title && !file) throw new ActionError("ยังไม่มีการเปลี่ยนชื่อหรือไฟล์เอกสาร");
+      const previousDate = revision.effective_date?.toISOString().slice(0, 10) ?? "";
+      const dateChanged = effectiveDateInput !== previousDate;
+      const nextLevelId = hasLevel ? (nextLevelIdInput ?? null) : document.document_level_id;
+      const nextCriterionId = hasCriterion ? (nextCriterionIdInput ?? null) : document.criterion_id;
+      const levelChanged = hasLevel && nextLevelId !== document.document_level_id;
+      const criterionChanged = hasCriterion && nextCriterionId !== document.criterion_id;
+      if (title === revision.title && !file && !dateChanged && !levelChanged && !criterionChanged) {
+        throw new ActionError("ยังไม่มีการเปลี่ยนแปลงข้อมูลเอกสาร");
+      }
+      const [prevLevel, nextLevel, prevCriterion, nextCriterion] = await Promise.all([
+        levelChanged && document.document_level_id
+          ? tx.docs_document_levels.findUnique({ where: { id: document.document_level_id }, select: { code: true, name_th: true } })
+          : Promise.resolve(null),
+        levelChanged && nextLevelId
+          ? tx.docs_document_levels.findUnique({ where: { id: nextLevelId }, select: { id: true, code: true, name_th: true, is_active: true } })
+          : Promise.resolve(null),
+        criterionChanged && document.criterion_id
+          ? tx.docs_qa_criteria.findUnique({ where: { id: document.criterion_id }, select: { section_number: true, title_th: true, framework: { select: { code: true } } } })
+          : Promise.resolve(null),
+        criterionChanged && nextCriterionId
+          ? tx.docs_qa_criteria.findUnique({ where: { id: nextCriterionId }, select: { id: true, framework_id: true, section_number: true, title_th: true, is_active: true, framework: { select: { code: true } } } })
+          : Promise.resolve(null),
+      ]);
+      if (levelChanged && nextLevelId && (!nextLevel || !nextLevel.is_active)) {
+        throw new ActionError("ไม่พบระดับเอกสารที่เลือก หรือถูกปิดใช้งานแล้ว");
+      }
+      if (criterionChanged && nextCriterionId && (!nextCriterion || !nextCriterion.is_active)) {
+        throw new ActionError("ไม่พบเกณฑ์ที่เลือก หรือถูกปิดใช้งานแล้ว");
+      }
+      const nextProgram = criterionChanged
+        ? (nextCriterion
+          ? await tx.docs_programs.findFirst({ where: { framework_id: nextCriterion.framework_id, is_active: true }, orderBy: { id: "asc" }, select: { id: true } })
+          : null)
+        : undefined;
+      const prevLevelLabel = prevLevel ? `${prevLevel.name_th} (${prevLevel.code})` : (document.document_level_id ? null : "ไม่ระบุ");
+      const nextLevelLabel = nextLevel ? `${nextLevel.name_th} (${nextLevel.code})` : (nextLevelId ? null : "ไม่ระบุ");
+      const prevCriterionLabel = prevCriterion ? `${criterionCodeLabel(prevCriterion.framework.code, prevCriterion.section_number)} — ${prevCriterion.title_th}` : (document.criterion_id ? null : "ไม่ระบุ");
+      const nextCriterionLabel = nextCriterion ? `${criterionCodeLabel(nextCriterion.framework.code, nextCriterion.section_number)} — ${nextCriterion.title_th}` : (nextCriterionId ? null : "ไม่ระบุ");
       // The document code stays as approved; only the title must remain unique.
       if (title !== revision.title) await assertQualityNameAvailable(tx, title, null, document.id);
       // Keep a private independent copy: later draft saves may remove their old file.
@@ -55,19 +111,36 @@ export async function correctQualityRevision(form: FormData, userId: string) {
       const nextHash = file
         ? createHash("sha256").update(await readFile(qualityFilePath(file.file_path))).digest("hex")
         : snapshot?.file_sha256 ?? null;
+      const nextEffectiveDate = dateChanged
+        ? (effectiveDateInput ? new Date(`${effectiveDateInput}T00:00:00Z`) : null)
+        : undefined;
       const record: CorrectionRecord = {
         kind: "REVISION_CORRECTION", revisionId: String(id), version: revision.version_label, reason,
         before: { title: revision.title, description: revision.description,
+          effective_date: previousDate || null,
+          ...(levelChanged ? { level_id: document.document_level_id, level_label: prevLevelLabel } : {}),
+          ...(criterionChanged ? { criterion_id: document.criterion_id, criterion_label: prevCriterionLabel } : {}),
           file_path: snapshot?.file_path ?? null, file_name: revision.file_name, file_sha256: snapshot?.file_sha256 ?? null },
-        after: { title, description: revision.description, file_path: nextPath,
+        after: { title, description: revision.description,
+          effective_date: effectiveDateInput || null,
+          ...(levelChanged ? { level_id: nextLevelId, level_label: nextLevelLabel } : {}),
+          ...(criterionChanged ? { criterion_id: nextCriterionId, criterion_label: nextCriterionLabel } : {}),
+          file_path: nextPath,
           file_name: file?.file_name ?? revision.file_name, file_sha256: nextHash },
       };
       await tx.docs_qa_document_revisions.update({ where: { id }, data: {
-        title, ...(file ?? {}), lock_version: { increment: 1 },
+        title,
+        ...(dateChanged ? { effective_date: nextEffectiveDate } : {}),
+        ...(file ?? {}),
+        lock_version: { increment: 1 },
       } });
       if (document.current_version === null || document.current_version === revision.version_label) {
         await tx.docs_qa_documents.update({ where: { id: document.id }, data: {
-          title, ...(file ? { file_name: file.file_name, file_mime_type: file.file_mime_type, file_size_bytes: file.file_size_bytes } : {}),
+          title,
+          ...(dateChanged ? { effective_date: nextEffectiveDate } : {}),
+          ...(levelChanged ? { document_level_id: nextLevelId } : {}),
+          ...(criterionChanged ? { criterion_id: nextCriterionId, program_id: nextProgram?.id ?? null } : {}),
+          ...(file ? { file_name: file.file_name, file_mime_type: file.file_mime_type, file_size_bytes: file.file_size_bytes } : {}),
           registry_version: { increment: 1 },
         } });
       }

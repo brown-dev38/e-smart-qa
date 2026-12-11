@@ -1,6 +1,6 @@
 export type DocumentSaveResult =
   | { ok: true; documentCode: string; documentId: string; status?: QualityDocumentStatus; effectiveDate?: string }
-  | { ok: false; error: string; field?: "title" };
+  | { ok: false; error: string; field?: "title" | "customCode" };
 
 export type QualityDocumentStatus = "DRAFT" | "PUBLISHED" | "ARCHIVED";
 export type RevisionStatus = "DRAFT" | "PENDING" | "APPROVED" | "SUPERSEDED" | "WITHDRAWN";

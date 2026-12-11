@@ -54,6 +54,7 @@ export default function QualityDocumentList({ scope, canDelete = false, onUpdate
   const [department, setDepartment] = useState<string>();
   const [program, setProgram] = useState<string>();
   const [level, setLevel] = useState<string>();
+  const [criterion, setCriterion] = useState<string>();
   const [status, setStatus] = useState<StatusFilter>();
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [selected, setSelected] = useState<string | null>(null);
@@ -68,21 +69,28 @@ export default function QualityDocumentList({ scope, canDelete = false, onUpdate
   }), [programCode, departmentCode, subDepartmentCode]);
   useEffect(load, [load]);
   const options = useMemo(() => {
-    const departments = new Map<string, string>(), programs = new Map<string, string>(), levels = new Map<string, string>();
+    const departments = new Map<string, string>(), programs = new Map<string, string>(), levels = new Map<string, string>(), criteria = new Map<string, string>();
     for (const doc of documents) {
       if (doc.department_code) departments.set(doc.department_code, `${doc.department_code} — ${doc.department_name}`);
       if (doc.program_code) programs.set(doc.program_code, `${doc.program_code} — ${doc.program_name}`);
       if (doc.level_code) levels.set(doc.level_code, `${doc.level_code} — ${doc.level_name}`);
+      if (doc.criterion_code) criteria.set(doc.criterion_code, doc.criterion_title ? `${doc.criterion_code} — ${doc.criterion_title}` : doc.criterion_code);
     }
     const list = (map: Map<string, string>) => [...map].map(([value, label]) => ({ value, label }));
-    return { departments: list(departments), programs: list(programs), levels: list(levels) };
+    return {
+      departments: list(departments),
+      programs: list(programs),
+      levels: list(levels),
+      criteria: list(criteria).sort((a, b) => a.value.localeCompare(b.value, undefined, { numeric: true })),
+    };
   }, [documents]);
   const filtered = useMemo(() => documents.filter(doc =>
     `${doc.document_code} ${doc.other_codes.join(" ")} ${doc.current_version ?? ""} ${doc.title} ${doc.criterion_code ?? ""}`.toLowerCase().includes(search.trim().toLowerCase()) &&
     (!department || doc.department_code === department) && (!program || doc.program_code === program) && (!level || doc.level_code === level) &&
-    (!status || (status === "RETURNED" ? doc.open_revision_returned : status === "PENDING" ? doc.open_revision_status === "PENDING" : status === "DRAFT" ? doc.status === "DRAFT" && doc.open_revision_status !== "PENDING" && !doc.open_revision_returned : doc.status === status))), [documents, search, department, program, level, status]);
+    (!criterion || doc.criterion_code === criterion) &&
+    (!status || (status === "RETURNED" ? doc.open_revision_returned : status === "PENDING" ? doc.open_revision_status === "PENDING" : status === "DRAFT" ? doc.status === "DRAFT" && doc.open_revision_status !== "PENDING" && !doc.open_revision_returned : doc.status === status))), [documents, search, department, program, level, criterion, status]);
   const currentPage = Math.min(page, Math.max(1, Math.ceil(filtered.length / 5)));
-  const activeFilters = [department, program, level, status].filter(Boolean).length;
+  const activeFilters = [department, program, level, criterion, status].filter(Boolean).length;
   const downloadButton = (doc: QualityDocumentListItem) => {
     const available = doc.status === "PUBLISHED" && doc.current_version !== null && !!doc.file_path;
     return <Button href={available ? doc.file_path! : undefined} disabled={!available} target="_blank" rel="noreferrer"
@@ -118,8 +126,9 @@ export default function QualityDocumentList({ scope, canDelete = false, onUpdate
       {!scope && <Select allowClear placeholder="หน่วยงาน" options={options.departments} value={department} onChange={value => { setDepartment(value); setPage(1); }} aria-label="กรองตามหน่วยงาน" />}
       {!scope && <Select allowClear placeholder="หลักสูตร" options={options.programs} value={program} onChange={value => { setProgram(value); setPage(1); }} aria-label="กรองตามหลักสูตร" />}
       <Select allowClear placeholder="ระดับเอกสาร" options={options.levels} value={level} onChange={value => { setLevel(value); setPage(1); }} aria-label="กรองตามระดับเอกสาร" />
+      <Select allowClear showSearch={{ optionFilterProp: "label" }} placeholder="เกณฑ์" options={options.criteria} value={criterion} onChange={value => { setCriterion(value); setPage(1); }} aria-label="กรองตามเกณฑ์" />
       <Select<StatusFilter> allowClear placeholder="สถานะ" options={STATUS_FILTERS} value={status} onChange={value => { setStatus(value); setPage(1); }} aria-label="กรองตามสถานะ" />
-      {!!activeFilters && <Button type="text" onClick={() => { setDepartment(undefined); setProgram(undefined); setLevel(undefined); setStatus(undefined); setPage(1); }}>ล้างตัวกรอง</Button>}
+      {!!activeFilters && <Button type="text" onClick={() => { setDepartment(undefined); setProgram(undefined); setLevel(undefined); setCriterion(undefined); setStatus(undefined); setPage(1); }}>ล้างตัวกรอง</Button>}
     </div>}
     {error && <Alert type="error" showIcon className="mb-3" title={error} action={<Button size="small" onClick={load}>ลองใหม่</Button>} />}
     <p className="my-3 text-xs text-muted">พบ {filtered.length} จาก {documents.length} รายการ · กดชื่อเอกสารเพื่อดูรายละเอียด</p>

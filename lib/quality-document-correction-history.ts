@@ -2,7 +2,10 @@ import type { Prisma } from "@prisma/client";
 import { prisma } from "./prisma";
 
 export type CorrectionSnapshot = {
-  title: string; description: string | null; file_path: string | null;
+  title: string; description: string | null; effective_date?: string | null;
+  level_id?: number | null; level_label?: string | null;
+  criterion_id?: number | null; criterion_label?: string | null;
+  file_path: string | null;
   file_name: string | null; file_sha256: string | null;
 };
 export type CorrectionRecord = {

@@ -8,6 +8,7 @@
 
 export const QUALITY_TITLE_MAX = 200;
 export const QUALITY_CODE_MAX = 400;
+export const MANUAL_CODE_MAX = 100;
 const BUDDHIST_OFFSET = 543;
 const FILE_NAME_FORBIDDEN = /[\\/:*?"<>|\u0000-\u001f\u007f]/;
 
@@ -30,6 +31,18 @@ export function qualityTitleError(title: string): string | null {
   if (title.length > QUALITY_TITLE_MAX) return `ชื่อเอกสารต้องไม่เกิน ${QUALITY_TITLE_MAX} ตัวอักษร`;
   if (FILE_NAME_FORBIDDEN.test(title)) return "ชื่อเอกสารใช้อักขระ \\ / : * ? \" < > | ไม่ได้ เพราะใช้เป็นชื่อไฟล์";
   if (title.startsWith(".") || title.endsWith(".")) return "ชื่อเอกสารต้องไม่ขึ้นต้นหรือลงท้ายด้วยจุด";
+  return null;
+}
+
+export function normalizeManualCode(value: unknown): string {
+  return typeof value === "string" ? value.normalize("NFC").replace(/\s+/g, " ").trim() : "";
+}
+
+export function manualCodeError(code: string): string | null {
+  if (!code) return "กรุณาระบุรหัสเอกสาร";
+  if (code.length > MANUAL_CODE_MAX) return `รหัสเอกสารต้องไม่เกิน ${MANUAL_CODE_MAX} ตัวอักษร`;
+  if (FILE_NAME_FORBIDDEN.test(code)) return "รหัสเอกสารใช้อักขระ \\ / : * ? \" < > | ไม่ได้";
+  if (code.startsWith(".") || code.endsWith(".")) return "รหัสเอกสารต้องไม่ขึ้นต้นหรือลงท้ายด้วยจุด";
   return null;
 }
 

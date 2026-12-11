@@ -1,11 +1,13 @@
 import type { MasterData, QaCriterion } from "@/types/master-data";
 import { isQualityCalendarDate } from "./quality-effective-date";
-import { buddhistDate, buildQualityCodeHead, criterionChoiceValue, criterionCodeLabel, normalizeQualityTitle, qualityTitleError } from "./quality-document-code";
+import { buddhistDate, buildQualityCodeHead, criterionChoiceValue, criterionCodeLabel, MANUAL_CODE_MAX, manualCodeError, normalizeManualCode, normalizeQualityTitle, qualityTitleError } from "./quality-document-code";
 
 /** Form order: หน่วยงาน → ชื่องาน → เกณฑ์ → ระดับ → ชื่อ → วันที่อนุมัติ. Only title and date are required. */
 export type DocumentFormValues = {
   documentMode?: "new" | "revision";
   documentId?: string;
+  codeMode?: "auto" | "manual";
+  customCode?: string;
   /** Approval date, ISO (ค.ศ.). Today or earlier takes effect at once; a later date waits as "รออนุมัติ". */
   effectiveDate?: string;
   department?: string;
@@ -19,6 +21,8 @@ export type DocumentFormValues = {
 
 export const EMPTY_DOCUMENT: DocumentFormValues = {
   documentMode: "new",
+  codeMode: "auto",
+  customCode: "",
   title: "",
   description: "",
 };
@@ -241,8 +245,14 @@ export function documentCodeParts(values: DocumentFormValues, catalog: DocumentC
   };
 }
 
-/** The code the server will store, or null while the title or date is not usable yet. */
+/** The code the server will store, or null while the title, date, or manual code is not usable yet. */
 export function previewDocumentCode(values: DocumentFormValues, catalog: DocumentCatalog): string | null {
+  if (values.documentMode !== "revision" && values.codeMode === "manual") {
+    const parts = documentCodeParts(values, catalog);
+    if (!parts.title || !parts.date) return null;
+    const custom = normalizeManualCode(values.customCode);
+    return manualCodeError(custom) ? null : custom;
+  }
   const parts = documentCodeParts(values, catalog);
   if (!parts.title || !parts.date) return null;
   return [parts.head, parts.title, parts.date].filter(Boolean).join("_");
@@ -262,7 +272,9 @@ export function readDocumentDraft(
     return {
       values: {
         documentMode: values.documentMode === "revision" ? "revision" : "new",
-        documentId: typeof values.documentId === "string" && /^[1-9]d{0,19}$/.test(values.documentId) ? values.documentId : undefined,
+        documentId: typeof values.documentId === "string" && /^[1-9]\d{0,19}$/.test(values.documentId) ? values.documentId : undefined,
+        codeMode: values.codeMode === "manual" && values.documentMode !== "revision" ? "manual" : "auto",
+        customCode: typeof values.customCode === "string" ? values.customCode.slice(0, MANUAL_CODE_MAX) : "",
         effectiveDate: isQualityCalendarDate(values.effectiveDate) ? values.effectiveDate : undefined,
         department: department?.value,
         job,
