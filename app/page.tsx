@@ -5,6 +5,7 @@ import { loadOwnProfile } from "@/lib/user-profile";
 import { buildDocumentCatalog } from "@/lib/quality-document-catalog";
 import { buildDepartmentDocumentCatalog } from "@/lib/department-documents";
 import { loadOverviewData } from "@/lib/overview-data";
+import { canAddQualityDocuments } from "@/lib/quality-permissions";
 import { connection } from "next/server";
 import Dashboard from "./dashboard";
 
@@ -39,6 +40,7 @@ export default async function Home() {
   const { name, role } = session.user;
   const roleText = role ? (roleLabel[role] ?? role) : "ไม่ระบุบทบาท";
   const canManage = role === "admin";
+  const canAddDocuments = canAddQualityDocuments(role);
   const masterData = await loadMasterData();
   const [userDirectory, ownProfile, documentCatalog, overviewData] = await Promise.all([
     canManage ? loadUserDirectory() : Promise.resolve(null),
@@ -53,6 +55,7 @@ export default async function Home() {
       name={name || "ผู้ใช้งาน"}
       role={roleText}
       canManage={canManage}
+      canAddDocuments={canAddDocuments}
       settings={canManage ? masterData : null}
       userDirectory={userDirectory}
       ownProfile={ownProfile}

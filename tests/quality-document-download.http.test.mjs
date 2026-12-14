@@ -27,7 +27,7 @@ test("only approved files can be downloaded for use; review access is limited to
     return legacy ? file.slice("public".length) : file;
   }
   try {
-    for (const [name, roleName, active] of [["owner", "user", true], ["reviewer", "admin", true], ["outsider", "user", true], ["disabled", "admin", false]]) {
+    for (const [name, roleName, active] of [["owner", "staff", true], ["reviewer", "admin", true], ["outsider", "user", true], ["disabled", "admin", false]]) {
       const role = await prisma.role.findFirstOrThrow({ where: { name: roleName, is_active: true } });
       const user = await prisma.users.create({ data: { username: `${marker}-${name}`, role_id: role.id, is_active: active, created_at: new Date(), updated_at: new Date() } });
       users.push(user);

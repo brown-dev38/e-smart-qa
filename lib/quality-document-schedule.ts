@@ -8,12 +8,14 @@ import { activateQualityPublication, nextQualityRevision, refreshQualityPublicat
 import { effectiveDateError, qualityToday } from "./quality-effective-date";
 import { storeQualityFile, removeQualityFile } from "./quality-document-files";
 import { writeAudit } from "./audit-log";
+import { QUALITY_AUTHOR_REQUIRED } from "./quality-permissions";
 import type { DocumentSaveResult } from "@/types/quality-document";
 import type { QualityRevisionTarget } from "@/types/quality-document-schedule";
 import type { EffectiveDateCommand } from "@/types/quality-document-versions";
 
 export async function qualityRevisionTargets(userId: string): Promise<QualityRevisionTarget[]> {
   const actor = await currentActor(userId);
+  if (!actor.canAddDocuments) return [];
   await refreshQualityPublications();
   const documents = await prisma.docs_qa_documents.findMany({
     where: { status: "PUBLISHED", deleted_at: null, current_version: { not: null },
@@ -41,6 +43,7 @@ export async function saveScheduledQualityRevision(form: FormData, userId: strin
   let file: Awaited<ReturnType<typeof storeQualityFile>> = null;
   try {
     const actor = await currentActor(userId);
+    if (!actor.canAddDocuments) throw new ActionError(QUALITY_AUTHOR_REQUIRED);
     const id = workflowId(String(form.get("documentId") ?? ""));
     const description = typeof form.get("description") === "string" ? String(form.get("description")).trim() : "";
     if (description.length > 2000) throw new ActionError("คำอธิบายต้องไม่เกิน 2,000 ตัวอักษร");

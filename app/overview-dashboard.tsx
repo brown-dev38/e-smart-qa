@@ -97,7 +97,8 @@ export default function OverviewDashboard({
   data: OverviewData;
   canManage: boolean;
   onNavigateDocumentsAll: () => void;
-  onNavigateCreate: () => void;
+  /** Omitted for accounts that may not add quality documents: the button is hidden. */
+  onNavigateCreate?: () => void;
   onOpenDocumentRevision: (documentId: string) => void;
   onNavigateAuditLog: () => void;
 }) {
@@ -223,13 +224,15 @@ export default function OverviewDashboard({
                 รายการที่ต้องติดตาม / ดำเนินการ
               </span>
               <div className="flex flex-wrap items-center gap-2">
-                <Button
-                  size="small"
-                  icon={<FilePlus2 size={14} aria-hidden="true" />}
-                  onClick={onNavigateCreate}
-                >
-                  เพิ่มเอกสารคุณภาพ
-                </Button>
+                {onNavigateCreate && (
+                  <Button
+                    size="small"
+                    icon={<FilePlus2 size={14} aria-hidden="true" />}
+                    onClick={onNavigateCreate}
+                  >
+                    เพิ่มเอกสารคุณภาพ
+                  </Button>
+                )}
                 <Button
                   size="small"
                   type="primary"

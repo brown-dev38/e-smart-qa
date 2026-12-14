@@ -49,7 +49,7 @@ test("version details show current, upcoming and two historical versions with au
     return XLSX.CFB.write(archive, { type: "buffer", fileType: "zip" });
   }
   try {
-    for (const [name, roleName, active] of [["owner", "user", true], ["admin", "admin", true], ["outsider", "user", true], ["disabled", "user", false]]) {
+    for (const [name, roleName, active] of [["owner", "staff", true], ["admin", "admin", true], ["outsider", "user", true], ["disabled", "user", false]]) {
       const role = await prisma.role.findFirstOrThrow({ where: { name: roleName, is_active: true } });
       const user = await prisma.users.create({ data: { username: `${marker}-${name}`, role_id: role.id, is_active: active, created_at: new Date(), updated_at: new Date() } });
       users.push(user);

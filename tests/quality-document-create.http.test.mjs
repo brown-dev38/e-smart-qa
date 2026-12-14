@@ -20,10 +20,10 @@ test("dated SP creation and revision replacement work through the running Server
   const bytes = Buffer.from("%PDF-1.4\nDated SP test\n%%EOF");
   try {
     for (const name of ["owner", "outsider"]) {
-      const role = await prisma.role.findFirstOrThrow({ where: { name: "user", is_active: true } });
+      const role = await prisma.role.findFirstOrThrow({ where: { name: "staff", is_active: true } });
       const user = await prisma.users.create({ data: { username: `${marker}-${name}`, role_id: role.id, created_at: new Date(), updated_at: new Date() } });
       users.push(user);
-      cookies[name] = `next-auth.session-token=${await encode({ secret: process.env.NEXTAUTH_SECRET, token: { uid: String(user.id), sub: String(user.id), role: "user" }, maxAge: 180 })}`;
+      cookies[name] = `next-auth.session-token=${await encode({ secret: process.env.NEXTAUTH_SECRET, token: { uid: String(user.id), sub: String(user.id), role: "staff" }, maxAge: 180 })}`;
     }
     department = await prisma.docs_departments.create({ data: { code: marker, name_th: marker, has_sub_department: true } });
     const job = await prisma.docs_sub_departments.create({ data: { department_id: department.id, code: "QA", name_th: "งานประกันคุณภาพ" } });

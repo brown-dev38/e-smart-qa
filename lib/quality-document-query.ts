@@ -4,7 +4,7 @@ import type { QualityDocumentListItem, QualityDocumentScope } from "@/types/qual
 import { refreshQualityPublications } from "./quality-document-publication";
 import { criterionCodeLabel } from "./quality-document-code";
 
-export async function listQualityDocuments(scope: QualityDocumentScope = {}, actor?: { id: string; admin: boolean }): Promise<
+export async function listQualityDocuments(scope: QualityDocumentScope = {}, actor?: { id: string; admin: boolean; canAddDocuments?: boolean }): Promise<
   QualityDocumentListItem[]
 > {
   await refreshQualityPublications();
@@ -68,7 +68,7 @@ export async function listQualityDocuments(scope: QualityDocumentScope = {}, act
     title: showDraft && open ? open.title : row.title,
     status: row.status,
     current_version: row.current_version,
-    can_create_revision: !!actor && !!visibleOpen && row.status === "PUBLISHED" && row.current_version !== null && !open && !scheduled,
+    can_create_revision: !!actor?.canAddDocuments && !!visibleOpen && row.status === "PUBLISHED" && row.current_version !== null && !open && !scheduled,
     scheduled_version: scheduled?.version_label ?? null,
     scheduled_is_draft: scheduled?.status === "DRAFT",
     scheduled_effective_date: scheduled?.effective_date?.toISOString().slice(0, 10) ?? null,

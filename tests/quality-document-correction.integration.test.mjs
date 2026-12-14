@@ -37,7 +37,7 @@ test("same-revision corrections preserve identity, approval evidence and protect
   let department, framework, program;
   try {
     for (const [name, active] of [["owner", true], ["outsider", true], ["disabled", false], ["admin", true]]) {
-      const role = await prisma.role.findFirstOrThrow({ where: { name: name === "admin" ? "admin" : "user", is_active: true } });
+      const role = await prisma.role.findFirstOrThrow({ where: { name: name === "admin" ? "admin" : "staff", is_active: true } });
       users.push(await prisma.users.create({ data: { username: `${marker}-${name}`, role_id: role.id, is_active: active, created_at: new Date(), updated_at: new Date() } }));
     }
     const [owner, outsider, disabled, admin] = users.map(user => String(user.id));

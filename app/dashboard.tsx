@@ -116,7 +116,8 @@ type NavigationState = DepartmentSelection & {
 
 const defaultNavigation: NavigationState = {
   section: "overview",
-  openKeys: [],
+  // The quality-document group starts open so "เพิ่มเอกสารคุณภาพ" is always in view.
+  openKeys: ["documents"],
   curriculum: null,
   workType: null,
 };
@@ -127,6 +128,7 @@ const submenuKeys = new Set<string>(
 function readNavigation(
   storageKey: string,
   canManage: boolean,
+  canAddDocuments: boolean,
   departmentCatalog: DepartmentDocumentCatalog,
 ): NavigationState {
   try {
@@ -153,6 +155,7 @@ function readNavigation(
       allPages.some(
         (page) =>
           page.id === migratedSection &&
+          (canAddDocuments || page.id !== "documents-create") &&
           (canManage ||
             (!page.id.startsWith("settings-") &&
               page.id !== "audit-log" &&
@@ -166,7 +169,7 @@ function readNavigation(
       ...readDepartmentSelection({ curriculum, workType }, departmentCatalog),
       openKeys: [
         ...new Set(
-          [...(Array.isArray(openKeys) ? openKeys : []), ...parents].filter(
+          [...defaultNavigation.openKeys, ...(Array.isArray(openKeys) ? openKeys : []), ...parents].filter(
             (key): key is string =>
               typeof key === "string" && submenuKeys.has(key) &&
               (canManage || !key.startsWith("settings-")),
@@ -181,6 +184,7 @@ function readNavigation(
 
 function buildNavigationItems(
   canManage: boolean,
+  canAddDocuments: boolean,
 ): MenuProps["items"] {
   const items: NonNullable<MenuProps["items"]> = [
     {
@@ -203,11 +207,11 @@ function buildNavigationItems(
           icon: <FolderOpen size={20} aria-hidden="true" />,
           label: "การจัดเอกสารคุณภาพ",
           children: [
-            {
+            ...(canAddDocuments ? [{
               key: "documents-create",
               icon: <FilePlus2 size={16} aria-hidden="true" />,
               label: "เพิ่มเอกสารคุณภาพ",
-            },
+            }] : []),
             {
               key: "documents-all",
               icon: <Files size={16} aria-hidden="true" />,
@@ -281,6 +285,7 @@ function Sidebar({
   name,
   role,
   canManage,
+  canAddDocuments,
   onClose,
   collapsed = false,
 }: UserInfo & {
@@ -289,6 +294,7 @@ function Sidebar({
   openKeys: string[];
   onOpenChange: (keys: string[]) => void;
   canManage: boolean;
+  canAddDocuments: boolean;
   onClose?: () => void;
   collapsed?: boolean;
 }) {
@@ -349,7 +355,7 @@ function Sidebar({
               aria-hidden="true"
             />
           )}
-          items={buildNavigationItems(canManage)}
+          items={buildNavigationItems(canManage, canAddDocuments)}
           onClick={({ key }) => onNavigate(key as Section)}
         />
       </nav>
@@ -530,6 +536,7 @@ export default function Dashboard({
   name,
   role,
   canManage,
+  canAddDocuments,
   settings,
   userDirectory,
   ownProfile,
@@ -539,6 +546,8 @@ export default function Dashboard({
 }: UserInfo & {
   userId: string;
   canManage: boolean;
+  /** Admin and staff; role "user" can only view quality documents. */
+  canAddDocuments: boolean;
   settings: MasterData | null;
   userDirectory: UserDirectoryData | null;
   ownProfile: OwnProfileData | null;
@@ -564,14 +573,14 @@ export default function Dashboard({
     (section === "account" ? "บัญชีผู้ใช้งาน" : "ภาพรวม Dashboard");
 
   useEffect(() => {
-    setNavigation(readNavigation(storageKey, canManage, departmentDocumentCatalog));
+    setNavigation(readNavigation(storageKey, canManage, canAddDocuments, departmentDocumentCatalog));
     try {
       setSidebarCollapsed(localStorage.getItem(`${storageKey}:collapsed`) === "true");
     } catch {
       setSidebarCollapsed(false);
     }
     setRestoredKey(storageKey);
-  }, [storageKey, canManage, departmentDocumentCatalog]);
+  }, [storageKey, canManage, canAddDocuments, departmentDocumentCatalog]);
 
   function rememberNavigation(next: NavigationState) {
     setNavigation(next);
@@ -675,6 +684,7 @@ export default function Dashboard({
           name={name}
           role={role}
           canManage={canManage}
+          canAddDocuments={canAddDocuments}
           collapsed={sidebarCollapsed}
         />
       </Layout.Sider>
@@ -703,6 +713,7 @@ export default function Dashboard({
           name={name}
           role={role}
           canManage={canManage}
+          canAddDocuments={canAddDocuments}
           onClose={() => setMenuOpen(false)}
         />
       </Drawer>
@@ -795,7 +806,7 @@ export default function Dashboard({
               data={overviewData}
               canManage={canManage}
               onNavigateDocumentsAll={() => navigate("documents-all")}
-              onNavigateCreate={() => navigate("documents-create")}
+              onNavigateCreate={canAddDocuments ? () => navigate("documents-create") : undefined}
               onOpenDocumentRevision={(documentId) => {
                 navigate("documents-create");
                 setRevisionDocumentId(documentId);
@@ -817,14 +828,14 @@ export default function Dashboard({
             />
           )}
 
-          {section === "documents-create" && (
+          {canAddDocuments && section === "documents-create" && (
             <QualityDocumentForm key={revisionDocumentId ?? "new"} userId={userId} catalog={documentCatalog} initialDocumentId={revisionDocumentId ?? undefined} />
           )}
 
-          {section === "documents-all" && <QualityDocumentList canDelete={canManage} onUpdateRevision={documentId => {
+          {section === "documents-all" && <QualityDocumentList canDelete={canManage} onUpdateRevision={canAddDocuments ? documentId => {
             navigate("documents-create");
             setRevisionDocumentId(documentId);
-          }} />}
+          } : undefined} />}
           {canManage && section === "audit-log" && <AuditLog />}
 
           {canManage && settings && section === "settings-overview" && (

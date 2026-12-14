@@ -34,7 +34,7 @@ test("dated documents activate automatically and retain the previous effective r
   const ok = result => { assert.equal(result.ok, true, JSON.stringify(result)); return result; };
   try {
     for (const [name, active] of [["owner", true], ["outsider", true], ["disabled", false], ["admin", true]]) {
-      const role = await prisma.role.findFirstOrThrow({ where: { name: name === "admin" ? "admin" : "user", is_active: true } });
+      const role = await prisma.role.findFirstOrThrow({ where: { name: name === "admin" ? "admin" : "staff", is_active: true } });
       users.push(await prisma.users.create({ data: { username: `${marker}-${name}`, role_id: role.id, is_active: active, created_at: new Date(), updated_at: new Date() } }));
     }
     const [owner, outsider, disabled, admin] = users.map(user => String(user.id));
@@ -59,7 +59,7 @@ test("dated documents activate automatically and retain the previous effective r
     assert.equal(document.current_version, null); assert.equal(first.status, "DRAFT"); assert.equal(first.auto_publish, true);
     assert.equal(first.effective_date.toISOString().slice(0, 10), tomorrow);
     assert.equal(first.version_label, "000"); assert.equal(first.open_slot, 1);
-    const waiting = (await listQualityDocuments({}, { id: owner, admin: false })).find(row => row.id === saved.documentId);
+    const waiting = (await listQualityDocuments({}, { id: owner, admin: false, canAddDocuments: true })).find(row => row.id === saved.documentId);
     assert.equal(waiting.status, "DRAFT"); assert.equal(waiting.scheduled_is_draft, true); assert.equal(waiting.scheduled_effective_date, tomorrow); assert.equal(waiting.file_path, null);
     assert.equal(waiting.can_create_revision, false);
     const initialDetail = await qualityDocumentVersions(saved.documentId, owner);
@@ -74,7 +74,7 @@ test("dated documents activate automatically and retain the previous effective r
     await assert.rejects(rescheduleQualityRevision(command(first, tomorrow), owner), /เปลี่ยนแปลงแล้ว/);
     const postponed = await prisma.docs_qa_document_revisions.findUniqueOrThrow({ where: { id: first.id } });
     assert.equal(postponed.effective_date.toISOString().slice(0, 10), later);
-    assert.ok(!(await listQualityDocuments({}, { id: outsider, admin: false })).some(row => row.id === saved.documentId));
+    assert.ok(!(await listQualityDocuments({}, { id: outsider, admin: false, canAddDocuments: true })).some(row => row.id === saved.documentId));
     await assert.rejects(qualityRevisionFile(String(first.id), owner));
     ok(await rescheduleQualityRevision(command(postponed, today), admin));
     await Promise.all([refreshQualityPublications(document.id), refreshQualityPublications(document.id)]);
@@ -82,8 +82,8 @@ test("dated documents activate automatically and retain the previous effective r
     assert.equal(document.status, "PUBLISHED"); assert.equal(document.current_version, "000"); assert.equal(document.approved_revision_no, 0);
     assert.equal(await prisma.docs_qa_review_events.count({ where: { revision_id: first.id, action: "EFFECTIVE" } }), 1);
     assert.ok((await qualityRevisionTargets(owner)).some(row => row.id === saved.documentId));
-    assert.equal((await listQualityDocuments({}, { id: owner, admin: false })).find(row => row.id === saved.documentId).can_create_revision, true);
-    assert.equal((await listQualityDocuments({}, { id: outsider, admin: false })).find(row => row.id === saved.documentId).can_create_revision, false);
+    assert.equal((await listQualityDocuments({}, { id: owner, admin: false, canAddDocuments: true })).find(row => row.id === saved.documentId).can_create_revision, true);
+    assert.equal((await listQualityDocuments({}, { id: outsider, admin: false, canAddDocuments: true })).find(row => row.id === saved.documentId).can_create_revision, false);
     const original = await qualityRevisionFile(String(first.id), outsider);
     const secondForm = form(tomorrow, saved.documentId, `${marker} next`);
     assert.equal((await saveQualityDocument(secondForm, outsider)).ok, false);
@@ -99,7 +99,7 @@ test("dated documents activate automatically and retain the previous effective r
     await assert.rejects(qualityRevisionFile(String(second.id), owner));
     assert.ok(!(await qualityRevisionTargets(owner)).some(row => row.id === saved.documentId));
     assert.equal((await saveQualityDocument(form(tomorrow, saved.documentId), owner)).ok, false);
-    const stillCurrent = (await listQualityDocuments({}, { id: owner, admin: false })).find(row => row.id === saved.documentId);
+    const stillCurrent = (await listQualityDocuments({}, { id: owner, admin: false, canAddDocuments: true })).find(row => row.id === saved.documentId);
     assert.equal(stillCurrent.current_version, "000"); assert.equal(stillCurrent.scheduled_version, "001"); assert.equal(stillCurrent.scheduled_is_draft, true);
     assert.equal(stillCurrent.can_create_revision, false);
     assert.equal(stillCurrent.file_path, `/api/quality-documents/revisions/${first.id}/file`);

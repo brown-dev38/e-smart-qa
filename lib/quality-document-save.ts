@@ -9,9 +9,10 @@ import {
 import { activateQualityPublication } from "./quality-document-publication";
 import { saveScheduledQualityRevision } from "./quality-document-schedule";
 import { ActionError } from "./current-actor";
+import { QUALITY_AUTHOR_REQUIRED } from "./quality-permissions";
 
 export async function saveQualityDocument(formData: FormData, userId: string): Promise<DocumentSaveResult> {
-  await qualityActor(userId);
+  if (!(await qualityActor(userId)).canAddDocuments) return { ok: false, error: QUALITY_AUTHOR_REQUIRED };
   if (formData.has("documentId")) return saveScheduledQualityRevision(formData, userId);
   const description = field(formData, "description");
   if (description.length > 2000) return { ok: false, error: "คำอธิบายต้องไม่เกิน 2,000 ตัวอักษร" };

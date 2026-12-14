@@ -56,9 +56,15 @@ test("quality document approval, revision history, permissions and concurrent re
     const created = ok(await saveQualityDocument(newDocumentForm(`${marker} ใหม่`), author));
     assert.equal(created.status, "PUBLISHED", "an approval date of today publishes at once");
     assert.equal(created.documentCode, `${marker}-${marker}1.1.1-${level.code}_${marker} ใหม่_${buddhistDate(today)}`);
-    const duplicate = await saveQualityDocument(newDocumentForm(`${marker} ใหม่`), outsider);
+    const duplicate = await saveQualityDocument(newDocumentForm(`${marker} ใหม่`), reviewer);
     assert.equal(duplicate.ok, false, "titles are unique across the system");
     assert.equal(duplicate.field, "title");
+    // Role "user" can only view: it may not add documents or versions.
+    const viewerSave = await saveQualityDocument(newDocumentForm(`${marker} ผู้ใช้งาน`), outsider);
+    assert.deepEqual(viewerSave, { ok: false, error: "บัญชีของคุณไม่มีสิทธิ์เพิ่มเอกสารคุณภาพ" });
+    const viewerRevision = newDocumentForm(`${marker} ใหม่`); viewerRevision.set("documentId", created.documentId);
+    assert.equal((await saveQualityDocument(viewerRevision, outsider)).ok, false, "nor a new version of an existing document");
+    assert.equal((await prisma.docs_qa_documents.count({ where: { title: `${marker} ผู้ใช้งาน` } })), 0);
     const noCriterion = ok(await saveQualityDocument(newDocumentForm(`${marker} ไม่มีเกณฑ์`, { criterion: undefined }), author));
     assert.equal(noCriterion.documentCode, `${marker}-${level.code}_${marker} ไม่มีเกณฑ์_${buddhistDate(today)}`, "empty parts are skipped");
     assert.equal((await saveQualityDocument(newDocumentForm(`${marker} เกณฑ์ผิด`, { criterion: "INVALID" }), author)).ok, false);

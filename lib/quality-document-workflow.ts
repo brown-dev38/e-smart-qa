@@ -3,6 +3,7 @@ import { prisma } from "./prisma";
 import { correctedRevisionFile } from "./quality-document-correction-history";
 import { ActionError as WorkflowError, currentActor as qualityActor } from "./current-actor";
 import { writeAudit } from "./audit-log";
+import { QUALITY_AUTHOR_REQUIRED } from "./quality-permissions";
 export { ActionError as WorkflowError, currentActor as qualityActor } from "./current-actor";
 import { removeQualityFile, revisionFileUrl, revisionReviewFileUrl, storeQualityFile, snapshotQualityFile, submissionFileUrl, submissionReviewFileUrl, verifiedSubmissionBytes } from "./quality-document-files";
 import type { ApprovalQueueItem, QualityReviewItem, QualityWorkflowDetail, RevisionCommand, WorkflowResult } from "@/types/quality-document";
@@ -96,6 +97,7 @@ export async function createQualityRevision(documentId: string, userId: string):
     const id = workflowId(documentId);
     await prisma.$transaction(async tx => {
       const actor = await qualityActor(userId, tx);
+      if (!actor.canAddDocuments) fail(QUALITY_AUTHOR_REQUIRED);
       const doc = await lockedDocument(tx, id);
       if (!manages(actor, doc.created_by)) fail("คุณไม่มีสิทธิ์แก้ไขเอกสารนี้");
       if (nextQualityRevision(doc.approved_revision_no) > 999) fail("เลขฉบับครบ 999 แล้ว กรุณาติดต่อผู้ดูแลระบบ");
@@ -262,7 +264,7 @@ export async function qualityWorkflowDetail(documentId: string, userId: string):
     registryChanges: (actor.admin || actor.id === doc.created_by) ? doc.registry_changes.map(change => ({ id: String(change.id),
       previousLocation: change.previous_location || "", storageLocation: change.storage_location || "", reason: change.reason, actor: change.actor_name, date: change.created_at.toISOString() })) : [],
     nextVersion: versionLabel(nextQualityRevision(doc.approved_revision_no)),
-    canCreateDraft: canManage && nextQualityRevision(doc.approved_revision_no) <= 999 && !doc.revisions.some(r => r.open_slot === 1 || (r.status === "APPROVED" && r.effective_date && r.effective_date.toISOString().slice(0, 10) > qualityToday())),
+    canCreateDraft: canManage && actor.canAddDocuments && nextQualityRevision(doc.approved_revision_no) <= 999 && !doc.revisions.some(r => r.open_slot === 1 || (r.status === "APPROVED" && r.effective_date && r.effective_date.toISOString().slice(0, 10) > qualityToday())),
     revisions: doc.revisions.filter(r => ["APPROVED", "SUPERSEDED", "WITHDRAWN"].includes(r.status) || canManage || actor.admin).map(r => {
       const submitted = r.status === "PENDING" ? r.submissions.find(s => s.status === "PENDING") : undefined;
       return ({
