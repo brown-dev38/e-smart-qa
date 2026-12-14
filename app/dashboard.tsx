@@ -58,6 +58,7 @@ import type { OverviewData } from "@/types/overview";
 import OverviewDashboard from "./overview-dashboard";
 import { clearDocumentDraft } from "@/lib/quality-document-draft";
 import { saveOwnProfileAction } from "./profile-actions";
+import { reloadIfUnderMaintenance } from "./maintenance-check";
 import "./dashboard.css";
 
 const documentPages = [
@@ -605,6 +606,13 @@ export default function Dashboard({
     }
   }
 
+  // Coming back to an open tab: show the maintenance page if IIS switched it on meanwhile.
+  useEffect(() => {
+    const recheck = () => { if (document.visibilityState === "visible") void reloadIfUnderMaintenance(); };
+    document.addEventListener("visibilitychange", recheck);
+    return () => document.removeEventListener("visibilitychange", recheck);
+  }, []);
+
   useEffect(() => {
     const desktop = window.matchMedia("(min-width: 1024px)");
     const closeOnDesktop = () => {
@@ -630,6 +638,8 @@ export default function Dashboard({
   }, [menuOpen]);
 
   function navigate(next: Section) {
+    // Menu clicks never reach the server; ask it, so IIS maintenance shows without a manual refresh.
+    void reloadIfUnderMaintenance();
     setRevisionDocumentId(null);
     if (section === "documents-create" && next !== "documents-create") {
       clearDocumentDraft(userId);

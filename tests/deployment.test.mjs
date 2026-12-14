@@ -53,9 +53,11 @@ test("the maintenance page stands alone, so it works while the app is down", asy
   assert.match(html, /<html lang="th">/);
   assert.match(html, /ปิดปรับปรุง/);
   assert.doesNotMatch(html, /(?:src|href)="(?:https?:)?\/\//, "no external scripts, styles or fonts");
-  const local = [...html.matchAll(/(?:src|href)="\/([^"]+)"/g)].map(match => match[1]);
-  assert.deepEqual(local, ["maintenance-logo.png"]);
-  assert.ok(existsSync(path.join(root, "deploy", "iis", "maintenance-logo.png")));
+  // No file references at all: IIS rewrites every other URL to this page, and "/" or "./" paths break
+  // on deep URLs, under an IIS sub-path, or when the file is opened directly. The logo is embedded.
+  assert.deepEqual([...html.matchAll(/(?:src|href)="(?!data:)([^"]*)"/g)].map(match => match[1]), []);
+  assert.match(html, /<img src="data:image\/png;base64,[A-Za-z0-9+/]+=*"/);
+  assert.ok(!existsSync(path.join(root, "deploy", "iis", "maintenance-logo.png")), "no separate logo file to forget");
   assert.match(html, /location\.reload\(\)/, "it rechecks by itself");
 });
 

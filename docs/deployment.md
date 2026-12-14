@@ -48,7 +48,8 @@
 
 1. สร้าง Site ใหม่ ชี้ Physical path ไปที่ `C:\inetpub\e-smart-qa` ผูก binding **https** พร้อมใบรับรอง
    (ถ้ามี binding http ให้ redirect ไป https)
-2. คัดลอก 3 ไฟล์จาก `deploy\iis\` ไปไว้ในโฟลเดอร์นั้น: `web.config`, `maintenance.html`, `maintenance-logo.png`
+2. คัดลอก 2 ไฟล์จาก `deploy\iis\` ไปไว้ในโฟลเดอร์นั้น: `web.config`, `maintenance.html`
+   (โลโก้ฝังอยู่ในไฟล์ HTML แล้ว จึงแสดงได้ทุก URL และเปิดดูไฟล์ตรงจากเครื่องก็เห็น)
 3. ตั้ง Application Pool เป็น **No Managed Code**
 
 web.config ส่งทุกคำขอไปที่ `http://127.0.0.1:3103` ใส่ HSTS, ซ่อน header ของเซิร์ฟเวอร์ และจำกัดขนาดอัปโหลด 25 MB
