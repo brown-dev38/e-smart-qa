@@ -111,6 +111,20 @@ pm2 logs e-smart-qa
 
 ตรวจ: เปิด `https://<โดเมน>` ต้องเด้งไปหน้า login
 
+### ถ้าเปิดเว็บแล้วขึ้น Internal Server Error
+
+ดู `pm2 logs e-smart-qa --lines 100` ถ้าเจอ `pool failed to retrieve a connection from pool (active=0 idle=0)`
+แปลว่าแอปต่อ MySQL ไม่ได้เลย ตรวจหาสาเหตุจริงด้วยคำสั่งนี้ (รันในโฟลเดอร์โค้ด):
+```bat
+node --env-file=.env.production -e "const u=new URL(process.env.DATABASE_URL);require('mariadb').createConnection({host:u.hostname,port:+u.port||3306,user:decodeURIComponent(u.username),password:decodeURIComponent(u.password),database:decodeURIComponent(u.pathname.slice(1)),allowPublicKeyRetrieval:true}).then(c=>{console.log('OK');return c.end()},e=>console.error(e.code,e.message))"
+```
+- `ER_ACCESS_DENIED_ERROR` → ชื่อผู้ใช้/รหัสผ่านผิด หรือรหัสผ่านมีอักขระพิเศษที่ยังไม่ได้ encode ใน URL
+- `ER_BAD_DB_ERROR` → ชื่อฐานข้อมูลผิด / ยังไม่ได้สร้าง
+- `ECONNREFUSED` → MySQL ไม่ได้รัน หรือพอร์ตไม่ใช่ 3306
+- ขึ้น `OK` แต่แอปยังต่อไม่ได้ → ใช้โค้ดเวอร์ชันล่าสุด (แอปใส่ `allowPublicKeyRetrieval=true` ให้เองเมื่อ MySQL อยู่เครื่องเดียวกัน)
+
+แก้ `.env.production` แล้วต้อง `pm2 restart e-smart-qa` ทุกครั้ง
+
 ## 4. ปิดปรับปรุงระบบ
 
 - **ปิดเอง**: IIS Manager → site → URL Rewrite → rule **Maintenance** → *Enable Rule*
